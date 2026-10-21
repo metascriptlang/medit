@@ -1,7 +1,8 @@
 import { SignatureHelp } from "../../../../model/signatures";
 import { PANEL } from "../../../theme";
 import { Box } from "../../ui/overlay";
-import { Card, Highlight, cardOf, cardSize } from "../hover/hoverCard";
+import { Card, Highlight, cardOf } from "../../content/card";
+import { popupSize } from "../../ui/popup";
 
 const FENCE = "```";
 const MAX_COLUMNS: int32 = 120;
@@ -44,7 +45,7 @@ function within(b: Box, areaWidth: float64, areaHeight: float64): boolean {
 // Above the cursor's row, else below it, wherever it stays inside the editor clear of the
 // completion menu; else beside or above or below the menu; else above or below the row anyway.
 export function signaturePlaced(card: Card, x: float64, rowTop: float64, rowHeight: float64, cellWidth: float64, areaWidth: float64, areaHeight: float64, menu: Box | null): Box {
-	const [width, height] = cardSize(card, rowHeight, cellWidth);
+	const [width, height] = popupSize(card.columns, card.rows.length as int32, cellWidth, rowHeight);
 	const left = x + Math.min(0, areaWidth - RIGHT_MARGIN - (x + width));
 	const at = (bx: float64, by: float64): Box => ({ x: bx, y: by, width, height, color: PANEL });
 	const above = at(left, rowTop - height);
