@@ -14,7 +14,7 @@
 import { createServer } from "node:http";
 import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
-import { readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import { readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { fromThisMachine, projectFiles, searched, stampOf, underRoot } from "./lspBridgeFiles.mjs";
@@ -150,7 +150,7 @@ function serveFile(req, res, url) {
 	}
 	if (root === null) return answer(res, 404, cors, "the bridge serves no files: start it with --root <dir>\n");
 	const path = underRoot(root, url.searchParams.get("path"));
-	if (path === null) return answer(res, 404, cors, `no file ${url.searchParams.get("path")} under ${root}\n`);
+	if (path === null || !statSync(path).isFile()) return answer(res, 404, cors, `no file ${url.searchParams.get("path")} under ${root}\n`);
 	if (req.method === "GET") {
 		const text = readFileSync(path, "utf8");
 		const body = JSON.stringify({ uri: pathToFileURL(path).href, rootUri: pathToFileURL(root).href, text });

@@ -96,6 +96,12 @@ test("the file route serves a file under the root and refuses encoded ways out o
 	}
 });
 
+test("asking for a directory is refused and the bridge keeps serving", async () => {
+	assert.equal((await call("/file?path=sub")).status, 404);
+	assert.equal((await call("/file?path=sub", { method: "PUT", body: "x" })).status, 404);
+	assert.equal((await call("/file?path=sub%2Fa.txt")).status, 200);
+});
+
 test("a save writes a file under the root whole and cannot write outside it", async () => {
 	const saved = await call("/file?path=sub%2Fa.txt", { method: "PUT", body: "saved\n" });
 	assert.equal(saved.status, 204);
