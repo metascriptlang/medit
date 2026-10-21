@@ -1,0 +1,339 @@
+{
+	"cases": [
+		{
+			"name": "exact matches on several lines, counted from line zero",
+			"text": "let a = 1;\nlet ab = a + a;\n",
+			"query": "a",
+			"caseSensitive": true,
+			"wholeWord": false,
+			"room": 100,
+			"cut": false,
+			"hits": [
+				{
+					"line": 0,
+					"from": 4,
+					"to": 5,
+					"text": "let a = 1;",
+					"textFrom": 0
+				},
+				{
+					"line": 1,
+					"from": 4,
+					"to": 5,
+					"text": "let ab = a + a;",
+					"textFrom": 0
+				},
+				{
+					"line": 1,
+					"from": 9,
+					"to": 10,
+					"text": "let ab = a + a;",
+					"textFrom": 0
+				},
+				{
+					"line": 1,
+					"from": 13,
+					"to": 14,
+					"text": "let ab = a + a;",
+					"textFrom": 0
+				}
+			]
+		},
+		{
+			"name": "a whole word skips matches inside longer words",
+			"text": "let a = 1;\nlet ab = a + a_b;\n",
+			"query": "a",
+			"caseSensitive": true,
+			"wholeWord": true,
+			"room": 100,
+			"cut": false,
+			"hits": [
+				{
+					"line": 0,
+					"from": 4,
+					"to": 5,
+					"text": "let a = 1;",
+					"textFrom": 0
+				},
+				{
+					"line": 1,
+					"from": 9,
+					"to": 10,
+					"text": "let ab = a + a_b;",
+					"textFrom": 0
+				}
+			]
+		},
+		{
+			"name": "ignoring case folds ASCII letters only",
+			"text": "Foo foo FOO Éa éa",
+			"query": "foo",
+			"caseSensitive": false,
+			"wholeWord": false,
+			"room": 100,
+			"cut": false,
+			"hits": [
+				{
+					"line": 0,
+					"from": 0,
+					"to": 3,
+					"text": "Foo foo FOO Éa éa",
+					"textFrom": 0
+				},
+				{
+					"line": 0,
+					"from": 4,
+					"to": 7,
+					"text": "Foo foo FOO Éa éa",
+					"textFrom": 0
+				},
+				{
+					"line": 0,
+					"from": 8,
+					"to": 11,
+					"text": "Foo foo FOO Éa éa",
+					"textFrom": 0
+				}
+			]
+		},
+		{
+			"name": "ignoring case leaves non-ASCII letters to match their own case",
+			"text": "Éa éa ÉA",
+			"query": "éa",
+			"caseSensitive": false,
+			"wholeWord": false,
+			"room": 100,
+			"cut": false,
+			"hits": [
+				{
+					"line": 0,
+					"from": 4,
+					"to": 7,
+					"text": "Éa éa ÉA",
+					"textFrom": 0
+				}
+			]
+		},
+		{
+			"name": "a non-ASCII letter counts as part of a word",
+			"text": "éx x xé _x x1 (x)",
+			"query": "x",
+			"caseSensitive": true,
+			"wholeWord": true,
+			"room": 100,
+			"cut": false,
+			"hits": [
+				{
+					"line": 0,
+					"from": 4,
+					"to": 5,
+					"text": "éx x xé _x x1 (x)",
+					"textFrom": 0
+				},
+				{
+					"line": 0,
+					"from": 17,
+					"to": 18,
+					"text": "éx x xé _x x1 (x)",
+					"textFrom": 0
+				}
+			]
+		},
+		{
+			"name": "matches do not overlap",
+			"text": "aaaaa",
+			"query": "aa",
+			"caseSensitive": true,
+			"wholeWord": false,
+			"room": 100,
+			"cut": false,
+			"hits": [
+				{
+					"line": 0,
+					"from": 0,
+					"to": 2,
+					"text": "aaaaa",
+					"textFrom": 0
+				},
+				{
+					"line": 0,
+					"from": 2,
+					"to": 4,
+					"text": "aaaaa",
+					"textFrom": 0
+				}
+			]
+		},
+		{
+			"name": "CRLF line breaks count as one, a lone CR stays in the line",
+			"text": "a\r\nb a\r\nc\ra",
+			"query": "a",
+			"caseSensitive": true,
+			"wholeWord": false,
+			"room": 100,
+			"cut": false,
+			"hits": [
+				{
+					"line": 0,
+					"from": 0,
+					"to": 1,
+					"text": "a",
+					"textFrom": 0
+				},
+				{
+					"line": 1,
+					"from": 2,
+					"to": 3,
+					"text": "b a",
+					"textFrom": 0
+				},
+				{
+					"line": 2,
+					"from": 2,
+					"to": 3,
+					"text": "c\ra",
+					"textFrom": 0
+				}
+			]
+		},
+		{
+			"name": "a byte order mark is not part of the first line",
+			"text": "﻿ab ab\nab",
+			"query": "ab",
+			"caseSensitive": true,
+			"wholeWord": false,
+			"room": 100,
+			"cut": false,
+			"hits": [
+				{
+					"line": 0,
+					"from": 0,
+					"to": 2,
+					"text": "ab ab",
+					"textFrom": 0
+				},
+				{
+					"line": 0,
+					"from": 3,
+					"to": 5,
+					"text": "ab ab",
+					"textFrom": 0
+				},
+				{
+					"line": 1,
+					"from": 0,
+					"to": 2,
+					"text": "ab",
+					"textFrom": 0
+				}
+			]
+		},
+		{
+			"name": "a long line shows the text around a match far into it",
+			"text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxneedleyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+			"query": "needle",
+			"caseSensitive": true,
+			"wholeWord": false,
+			"room": 100,
+			"cut": false,
+			"hits": [
+				{
+					"line": 0,
+					"from": 300,
+					"to": 306,
+					"text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxneedleyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+					"textFrom": 260
+				}
+			]
+		},
+		{
+			"name": "a long line of wide characters cuts its text on character boundaries",
+			"text": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééézneedleéééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+			"query": "needle",
+			"caseSensitive": true,
+			"wholeWord": false,
+			"room": 100,
+			"cut": false,
+			"hits": [
+				{
+					"line": 0,
+					"from": 301,
+					"to": 307,
+					"text": "éééééééééééééééééééézneedleéééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+					"textFrom": 260
+				}
+			]
+		},
+		{
+			"name": "the shown text starts after the indent",
+			"text": "\t  if (x) { return x; }",
+			"query": "return",
+			"caseSensitive": true,
+			"wholeWord": false,
+			"room": 100,
+			"cut": false,
+			"hits": [
+				{
+					"line": 0,
+					"from": 12,
+					"to": 18,
+					"text": "if (x) { return x; }",
+					"textFrom": 3
+				}
+			]
+		},
+		{
+			"name": "a match at the end of the document without a final line break",
+			"text": "one\ntwo",
+			"query": "two",
+			"caseSensitive": true,
+			"wholeWord": false,
+			"room": 100,
+			"cut": false,
+			"hits": [
+				{
+					"line": 1,
+					"from": 0,
+					"to": 3,
+					"text": "two",
+					"textFrom": 0
+				}
+			]
+		},
+		{
+			"name": "an empty document has no match",
+			"text": "",
+			"query": "a",
+			"caseSensitive": true,
+			"wholeWord": false,
+			"room": 100,
+			"cut": false,
+			"hits": []
+		},
+		{
+			"name": "a search stops at the room it is given and says it was cut",
+			"text": "a a a a",
+			"query": "a",
+			"caseSensitive": true,
+			"wholeWord": false,
+			"room": 2,
+			"cut": true,
+			"hits": [
+				{
+					"line": 0,
+					"from": 0,
+					"to": 1,
+					"text": "a a a a",
+					"textFrom": 0
+				},
+				{
+					"line": 0,
+					"from": 2,
+					"to": 3,
+					"text": "a a a a",
+					"textFrom": 0
+				}
+			]
+		}
+	]
+}

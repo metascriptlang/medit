@@ -264,3 +264,39 @@ test "a file with a NUL byte near its start is taken as binary and skipped" {
 	const r = searchProject(["img", "src"], noOpen, filesOf(disk), { text: "needle", caseSensitive: true, wholeWord: false });
 	assert r.files.length == 1 && r.files[0].key == "src";
 }
+
+when (testBuild) {
+	import { readFile } from "std/fs";
+
+	struct SearchCase {
+		name: string;
+		text: string;
+		query: string;
+		caseSensitive: boolean;
+		wholeWord: boolean;
+		room: int32;
+		cut: boolean;
+		hits: Hit[];
+	}
+
+	struct SearchCases {
+		cases: SearchCase[];
+	}
+
+	test "the bridge's search cases give the same hits here" {
+		const read = readFile("src/model/workspace/projectSearchCases.json");
+		assert read.ok;
+		const parsed = JSON.parse<SearchCases>(read.ok ? read.value : "");
+		assert parsed.ok;
+		const wrong: string[] = [];
+		for (const k of parsed.ok ? parsed.value.cases : []) {
+			const q: Query = { text: k.query, caseSensitive: k.caseSensitive, wholeWord: k.wholeWord };
+			const [hits, cut] = hitsIn(new Document(k.text), q, k.room);
+			let same = cut == k.cut && hits.length == k.hits.length;
+			for (let i = 0; same && i < hits.length; i++) { same = hits[i] == k.hits[i]; }
+			if (!same) { wrong.push(`${k.name}: ${JSON.stringify(hits)}`); }
+		}
+		for (const line of wrong) { console.log(line); }
+		assert parsed.ok && parsed.value.cases.length > 0 && wrong.length == 0;
+	}
+}
