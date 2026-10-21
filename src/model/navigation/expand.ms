@@ -2,21 +2,13 @@ import { Document } from "../core/document";
 import { Editor } from "../core/editor";
 import { isWordByte } from "../core/motion";
 import { Sel, Selections, cursorAt, sameSelections, span } from "../core/selection";
+import { Ancestor, SyntaxNode } from "./syntaxTree";
 
 const NEWLINE: int32 = "\n".code;
 const SPACE_RUN: int32 = 0;
 const PUNCT_RUN: int32 = 1;
 const WORD_RUN: int32 = 2;
 const TEXT_NODES = ["string", "template_string"];
-
-export struct SyntaxNode {
-	from: int32;
-	to: int32;
-	named: boolean;
-	kind: string;
-}
-
-export type Ancestor = (from: int32, to: int32) => SyntaxNode | null;
 
 function runOf(b: int32): int32 {
 	if (isWordByte(b)) { return WORD_RUN; }
@@ -124,120 +116,120 @@ export class Expander {
 	}
 }
 
-function smallestAround(nodes: Span<SyntaxNode>, from: int32, to: int32): SyntaxNode | null {
-	let best: SyntaxNode | null = null;
-	let bestWidth = 0;
-	for (const n of nodes) {
-		const width = n.to - n.from;
-		const larger = n.from <= from && to <= n.to && width > to - from;
-		if (larger && (best === null || width < bestWidth)) {
-			best = n;
-			bestWidth = width;
+when (testBuild) {
+	import { editorAt } from "../testing";
+
+	function smallestAround(nodes: Span<SyntaxNode>, from: int32, to: int32): SyntaxNode | null {
+		let best: SyntaxNode | null = null;
+		let bestWidth = 0;
+		for (const n of nodes) {
+			const width = n.to - n.from;
+			const larger = n.from <= from && to <= n.to && width > to - from;
+			if (larger && (best === null || width < bestWidth)) {
+				best = n;
+				bestWidth = width;
+			}
 		}
+		return best;
 	}
-	return best;
-}
 
-function treeOf(nodes: SyntaxNode[]): Ancestor {
-	return (from: int32, to: int32): SyntaxNode | null => smallestAround(nodes, from, to);
-}
+	function treeOf(nodes: SyntaxNode[]): Ancestor {
+		return (from: int32, to: int32): SyntaxNode | null => smallestAround(nodes, from, to);
+	}
 
-function named(from: int32, to: int32): SyntaxNode {
-	return { from, to, named: true, kind: "node" };
-}
+	function named(from: int32, to: int32): SyntaxNode {
+		return { from, to, named: true, kind: "node" };
+	}
 
-function ranges(e: Editor): string {
-	let out = "";
-	for (const s of e.selections.ranges) { out += `${s.anchor}:${s.head} `; }
-	return out;
-}
+	function ranges(e: Editor): string {
+		let out = "";
+		for (const s of e.selections.ranges) { out += `${s.anchor}:${s.head} `; }
+		return out;
+	}
 
-function editorAt(text: string, s: Selections): Editor {
-	const e = new Editor(new Document(text));
-	e.select(s);
-	return e;
-}
+	const CALL = "f(a, bb)";
+	const CALL_TREE: SyntaxNode[] = [
+		named(0, 8),
+		named(0, 1),
+		named(1, 8),
+		named(2, 3),
+		{ from: 1, to: 2, named: false, kind: "(" },
+		{ from: 3, to: 4, named: false, kind: "," },
+		named(5, 7),
+		{ from: 7, to: 8, named: false, kind: ")" },
+	];
 
-const CALL = "f(a, bb)";
-const CALL_TREE: SyntaxNode[] = [
-	named(0, 8),
-	named(0, 1),
-	named(1, 8),
-	named(2, 3),
-	{ from: 1, to: 2, named: false, kind: "(" },
-	{ from: 3, to: 4, named: false, kind: "," },
-	named(5, 7),
-	{ from: 7, to: 8, named: false, kind: ")" },
-];
+	test "growing takes the smallest larger named node and shrinking walks back the same steps" {
+		const e = editorAt(CALL, [6]);
+		const expander = new Expander(treeOf(CALL_TREE));
+		assert expander.grow(e);
+		assert ranges(e) == "7:5 ";
+		assert expander.grow(e);
+		assert ranges(e) == "8:1 ";
+		assert expander.grow(e);
+		assert ranges(e) == "8:0 ";
+		assert !expander.grow(e);
+		assert expander.shrink(e);
+		assert ranges(e) == "8:1 ";
+		assert expander.shrink(e);
+		assert ranges(e) == "7:5 ";
+		assert expander.shrink(e);
+		assert ranges(e) == "6:6 ";
+		assert !expander.shrink(e);
+	}
 
-test "growing takes the smallest larger named node and shrinking walks back the same steps" {
-	const e = editorAt(CALL, { ranges: [cursorAt(6)], primary: 0 });
-	const expander = new Expander(treeOf(CALL_TREE));
-	assert expander.grow(e);
-	assert ranges(e) == "7:5 ";
-	assert expander.grow(e);
-	assert ranges(e) == "8:1 ";
-	assert expander.grow(e);
-	assert ranges(e) == "8:0 ";
-	assert !expander.grow(e);
-	assert expander.shrink(e);
-	assert ranges(e) == "8:1 ";
-	assert expander.shrink(e);
-	assert ranges(e) == "7:5 ";
-	assert expander.shrink(e);
-	assert ranges(e) == "6:6 ";
-	assert !expander.shrink(e);
-}
+	test "an anonymous node is passed over to the named node around it" {
+		const e = editorAt(CALL, [3]);
+		e.select({ ranges: [span(3, 4)], primary: 0 });
+		const expander = new Expander(treeOf(CALL_TREE));
+		assert expander.grow(e);
+		assert ranges(e) == "8:1 ";
+	}
 
-test "an anonymous node is passed over to the named node around it" {
-	const e = editorAt(CALL, { ranges: [span(3, 4)], primary: 0 });
-	const expander = new Expander(treeOf(CALL_TREE));
-	assert expander.grow(e);
-	assert ranges(e) == "8:1 ";
-}
+	test "each cursor grows on its own and shrinking restores every cursor" {
+		const e = editorAt(CALL, [2, 6]);
+		e.select({ ranges: e.selections.ranges, primary: 1 });
+		const expander = new Expander(treeOf(CALL_TREE));
+		assert expander.grow(e);
+		assert ranges(e) == "2:3 5:7 ";
+		assert expander.grow(e);
+		assert ranges(e) == "1:8 ";
+		assert expander.shrink(e);
+		assert ranges(e) == "2:3 5:7 ";
+		assert e.selections.primary == 1;
+		assert expander.shrink(e);
+		assert ranges(e) == "2:2 6:6 ";
+	}
 
-test "each cursor grows on its own and shrinking restores every cursor" {
-	const e = editorAt(CALL, { ranges: [cursorAt(2), cursorAt(6)], primary: 1 });
-	const expander = new Expander(treeOf(CALL_TREE));
-	assert expander.grow(e);
-	assert ranges(e) == "2:3 5:7 ";
-	assert expander.grow(e);
-	assert ranges(e) == "1:8 ";
-	assert expander.shrink(e);
-	assert ranges(e) == "2:3 5:7 ";
-	assert e.selections.primary == 1;
-	assert expander.shrink(e);
-	assert ranges(e) == "2:2 6:6 ";
-}
+	test "a selection changed any other way, or an edit, drops the way back" {
+		const e = editorAt(CALL, [6]);
+		const expander = new Expander(treeOf(CALL_TREE));
+		assert expander.grow(e);
+		e.select({ ranges: [cursorAt(2)], primary: 0 });
+		assert !expander.shrink(e);
+		assert expander.grow(e);
+		assert ranges(e) == "2:3 ";
+		e.replaceSelections("c");
+		e.select({ ranges: [span(2, 3)], primary: 0 });
+		assert !expander.shrink(e);
+	}
 
-test "a selection changed any other way, or an edit, drops the way back" {
-	const e = editorAt(CALL, { ranges: [cursorAt(6)], primary: 0 });
-	const expander = new Expander(treeOf(CALL_TREE));
-	assert expander.grow(e);
-	e.select({ ranges: [cursorAt(2)], primary: 0 });
-	assert !expander.shrink(e);
-	assert expander.grow(e);
-	assert ranges(e) == "2:3 ";
-	e.replaceSelections("c");
-	e.select({ ranges: [span(2, 3)], primary: 0 });
-	assert !expander.shrink(e);
-}
+	test "inside a string the word comes before the string" {
+		const text = "\"one two\"";
+		const tree: SyntaxNode[] = [{ from: 0, to: 9, named: true, kind: "string" }];
+		const e = editorAt(text, [6]);
+		const expander = new Expander(treeOf(tree));
+		assert expander.grow(e);
+		assert ranges(e) == "8:5 ";
+		assert expander.grow(e);
+		assert ranges(e) == "9:0 ";
+	}
 
-test "inside a string the word comes before the string" {
-	const text = "\"one two\"";
-	const tree: SyntaxNode[] = [{ from: 0, to: 9, named: true, kind: "string" }];
-	const e = editorAt(text, { ranges: [cursorAt(6)], primary: 0 });
-	const expander = new Expander(treeOf(tree));
-	assert expander.grow(e);
-	assert ranges(e) == "8:5 ";
-	assert expander.grow(e);
-	assert ranges(e) == "9:0 ";
-}
-
-test "without a tree nothing grows" {
-	const e = editorAt(CALL, { ranges: [cursorAt(6)], primary: 0 });
-	const expander = new Expander(null);
-	assert !expander.grow(e);
-	assert !expander.shrink(e);
-	assert ranges(e) == "6:6 ";
+	test "without a tree nothing grows" {
+		const e = editorAt(CALL, [6]);
+		const expander = new Expander(null);
+		assert !expander.grow(e);
+		assert !expander.shrink(e);
+		assert ranges(e) == "6:6 ";
+	}
 }

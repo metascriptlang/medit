@@ -1,18 +1,13 @@
 import { Anchor, Bias, Document } from "../core/document";
 import { Editor } from "../core/editor";
-import { Ancestor, SyntaxNode } from "./expand";
+import { Ancestor, SyntaxNode } from "./syntaxTree";
+import { Fold, foldHolding, lineFolded, shownEnd, shownLine } from "./foldQueries";
 import { indentEnd } from "../core/motion";
-import { Sel, Selections, cursorAt, end, span, start } from "../core/selection";
+import { Sel, cursorAt, end, span, start } from "../core/selection";
 
-export const PLACEHOLDER = "⋯";
 const CLOSERS = ")]}";
 const TEXT_NODES = ["string", "template_string", "comment"];
 const NO_LIMIT: int32 = 0x7FFFFFFF;
-
-export struct Fold {
-	from: int32;
-	to: int32;
-}
 
 export enum Toggle {
 	None,
@@ -23,63 +18,6 @@ export enum Toggle {
 struct Kept {
 	from: Anchor;
 	to: Anchor;
-}
-
-function firstEndingAfter(folds: Fold[], offset: int32): int32 {
-	let low = 0;
-	let high = folds.length as int32;
-	while (low < high) {
-		const middle = (low + high) >> 1;
-		if (folds[middle].to > offset) { high = middle; } else { low = middle + 1; }
-	}
-	return low;
-}
-
-export function foldHolding(folds: Fold[], offset: int32): Fold | null {
-	const k = firstEndingAfter(folds, offset);
-	return k < (folds.length as int32) && folds[k].from < offset ? folds[k] : null;
-}
-
-export function foldsWithin(folds: Fold[], from: int32, to: int32): Fold[] {
-	const out: Fold[] = [];
-	for (let k = firstEndingAfter(folds, from); k < (folds.length as int32) && folds[k].from < to; k++) {
-		out.push(folds[k]);
-	}
-	return out;
-}
-
-export function lineHidden(this doc: Document, folds: Fold[], line: int32): boolean {
-	if (folds.length == 0) { return false; }
-	const start = doc.lineStart(line);
-	const k = firstEndingAfter(folds, start - 1);
-	return k < (folds.length as int32) && folds[k].from < start;
-}
-
-export function shownLine(this doc: Document, folds: Fold[], line: int32): int32 {
-	let at = line;
-	while (doc.lineHidden(folds, at)) {
-		at = doc.lineOf(folds[firstEndingAfter(folds, doc.lineStart(at) - 1)].from);
-	}
-	return at;
-}
-
-export function shownEnd(this doc: Document, folds: Fold[], line: int32): int32 {
-	let end = doc.lineEnd(line);
-	for (let k = firstEndingAfter(folds, doc.lineStart(line)); k < (folds.length as int32) && folds[k].from <= end; k++) {
-		end = doc.lineEnd(doc.lineOf(folds[k].to));
-	}
-	return end;
-}
-
-export function lineAfter(this doc: Document, folds: Fold[], line: int32): int32 {
-	if (folds.length == 0) { return line + 1; }
-	return doc.lineOf(doc.shownEnd(folds, doc.shownLine(folds, line))) + 1;
-}
-
-export function lineFolded(this doc: Document, folds: Fold[], line: int32): boolean {
-	if (folds.length == 0) { return false; }
-	const k = firstEndingAfter(folds, doc.lineStart(line));
-	return k < (folds.length as int32) && folds[k].from <= doc.lineEnd(line);
 }
 
 function indentOf(this doc: Document, line: int32): int32 {
@@ -112,7 +50,7 @@ function closes(this doc: Document, line: int32): boolean {
 	return at < doc.lineEnd(line) && CLOSERS.includes(String.fromCharCode(doc.byteAt(at)));
 }
 
-function linesOf(doc: Document, s: Sel): [int32, int32] {
+function endLines(doc: Document, s: Sel): [int32, int32] {
 	return [doc.lineOf(s.start()), doc.lineOf(s.end())];
 }
 
@@ -320,7 +258,7 @@ export class Folds {
 		const doc = e.doc;
 		const found: Fold[] = [];
 		for (const s of e.selections.ranges) {
-			const [first, last] = linesOf(doc, s);
+			const [first, last] = endLines(doc, s);
 			if (first != last && this.within(doc, first, last, found, true)) { continue; }
 			for (const f of this.enclosing(doc, first, false)) { found.push(f); }
 		}
@@ -331,7 +269,7 @@ export class Folds {
 		const doc = e.doc;
 		const found: Fold[] = [];
 		for (const s of e.selections.ranges) {
-			const [first, last] = linesOf(doc, s);
+			const [first, last] = endLines(doc, s);
 			if (first != last && this.within(doc, first, last, found, false)) { continue; }
 			for (const f of this.enclosing(doc, first, true)) { found.push(f); }
 		}
@@ -347,7 +285,7 @@ export class Folds {
 	foldAtLevel(e: Editor, level: int32): boolean {
 		const doc = e.doc;
 		const kept: Array<[int32, int32]> = [];
-		for (const s of e.selections.ranges) { kept.push(linesOf(doc, s)); }
+		for (const s of e.selections.ranges) { kept.push(endLines(doc, s)); }
 		const found: Fold[] = [];
 		const stack: Array<[int32, int32, int32]> = [[0, doc.lineCount() - 1, 1]];
 		while (stack.length > 0) {
@@ -452,168 +390,186 @@ export class Folds {
 	}
 }
 
-const BLOCKS = "function f() {\n  if (x) {\n    a();\n\n    b();\n  }\n  c();\n}\nd();\n";
+when (testBuild) {
+	import { editorAt } from "../testing";
+	import { PLACEHOLDER, lineAfter, lineHidden } from "./foldQueries";
+	import { single } from "../core/selection";
 
-function editorAt(text: string, s: Selections): Editor {
-	const e = new Editor(new Document(text));
-	e.select(s);
-	return e;
-}
+	const BLOCKS = "function f() {\n  if (x) {\n    a();\n\n    b();\n  }\n  c();\n}\nd();\n";
 
-function shownText(e: Editor, folds: Folds): string {
-	const doc = e.doc;
-	let out = "";
-	let at = 0;
-	for (const f of folds.shown(doc)) {
-		out += doc.slice(at, f.from) + PLACEHOLDER;
-		at = f.to;
-	}
-	return out + doc.slice(at, doc.length());
-}
-
-function caretAt(offset: int32): Selections {
-	return { ranges: [cursorAt(offset)], primary: 0 };
-}
-
-test "a line that starts an indent folds to the line before its closing bracket's line" {
-	const e = editorAt(BLOCKS, caretAt(0));
-	const folds = new Folds(null);
-	assert e.doc.startsIndent(0) && !e.doc.startsIndent(2) && e.doc.startsIndent(1);
-	assert folds.fold(e);
-	assert shownText(e, folds) == "function f() {⋯}\nd();\n";
-	assert !folds.fold(e) && folds.count() == 1;
-	assert folds.unfoldLines(e);
-	assert shownText(e, folds) == BLOCKS && folds.count() == 0;
-}
-
-test "without a closing bracket the fold ends at the last filled line of the block" {
-	const text = "def f():\n    a\n\n    b\n\nc\n";
-	const e = editorAt(text, caretAt(0));
-	const folds = new Folds(null);
-	assert folds.fold(e);
-	assert shownText(e, folds) == "def f():⋯\n\nc\n";
-}
-
-test "fold takes the innermost block around the caret, then the next one out" {
-	const e = editorAt(BLOCKS, caretAt(BLOCKS.byteIndexOf("a();")));
-	const folds = new Folds(null);
-	assert folds.fold(e);
-	assert shownText(e, folds) == "function f() {\n  if (x) {⋯}\n  c();\n}\nd();\n";
-	assert e.selections.primaryRange().head == BLOCKS.byteIndexOf("\n    a();");
-	assert folds.fold(e);
-	assert shownText(e, folds) == "function f() {⋯}\nd();\n";
-	assert folds.count() == 2;
-	assert folds.unfoldLines(e);
-	assert shownText(e, folds) == "function f() {\n  if (x) {⋯}\n  c();\n}\nd();\n";
-}
-
-test "a caret on the closing line folds the block it closes" {
-	const e = editorAt(BLOCKS, caretAt(BLOCKS.byteIndexOf("  }")));
-	const folds = new Folds(null);
-	assert folds.fold(e);
-	assert shownText(e, folds) == "function f() {\n  if (x) {⋯}\n  c();\n}\nd();\n";
-}
-
-test "recursive folding takes every block around the caret, and recursive unfolding opens them all" {
-	const e = editorAt(BLOCKS, caretAt(BLOCKS.byteIndexOf("b();")));
-	const folds = new Folds(null);
-	assert folds.foldRecursive(e);
-	assert folds.count() == 2;
-	assert shownText(e, folds) == "function f() {⋯}\nd();\n";
-	assert folds.unfoldLines(e) && folds.count() == 1;
-	assert folds.fold(e) && folds.count() == 2;
-	assert folds.unfoldRecursive(e) && folds.count() == 0;
-}
-
-test "fold all folds every block, and a level folds only the blocks that deep" {
-	const text = "a {\n  b {\n    x\n  }\n}\nc {\n  y\n}\n";
-	const e = editorAt(text, caretAt(text.byteLength));
-	const folds = new Folds(null);
-	assert folds.foldAll(e);
-	assert folds.count() == 3;
-	assert shownText(e, folds) == "a {⋯}\nc {⋯}\n";
-	assert folds.unfoldAll(e) && folds.count() == 0;
-	assert folds.foldAtLevel(e, 2);
-	assert shownText(e, folds) == "a {\n  b {⋯}\n}\nc {\n  y\n}\n";
-	const _none = folds.unfoldAll(e);
-	e.select(caretAt(text.byteIndexOf("y")));
-	assert folds.foldAtLevel(e, 1);
-	assert shownText(e, folds) == "a {⋯}\nc {\n  y\n}\n";
-}
-
-test "toggling folds an open line and unfolds a folded one" {
-	const e = editorAt(BLOCKS, caretAt(3));
-	const folds = new Folds(null);
-	assert folds.toggleFold(e);
-	assert folds.count() == 1;
-	assert folds.toggleFold(e);
-	assert folds.count() == 0;
-}
-
-test "edits move a fold, and deleting all it holds drops it" {
-	const e = editorAt(BLOCKS, caretAt(0));
-	const folds = new Folds(null);
-	assert folds.fold(e);
-	const doc = e.doc;
-	const _a = doc.splice({ from: 0, to: 0, text: "// x\n" });
-	assert shownText(e, folds) == "// x\nfunction f() {⋯}\nd();\n";
-	const f = folds.shown(doc)[0];
-	const _b = doc.splice({ from: f.from, to: f.from, text: " " });
-	assert shownText(e, folds) == "// x\nfunction f() { ⋯}\nd();\n";
-	const g = folds.shown(doc)[0];
-	const _c = doc.splice({ from: g.to, to: g.to, text: "!" });
-	assert shownText(e, folds) == "// x\nfunction f() { ⋯!}\nd();\n";
-	const h = folds.shown(doc)[0];
-	const _d = doc.splice({ from: h.from, to: h.to, text: "" });
-	assert folds.shown(doc).length == 0 && folds.count() == 0;
-}
-
-test "a caret inside a new fold moves to its start, and revealing a selection inside a fold opens it" {
-	const e = editorAt(BLOCKS, { ranges: [cursorAt(BLOCKS.byteIndexOf("c();"))], primary: 0 });
-	const folds = new Folds(null);
-	assert folds.foldLine(e, 0);
-	assert e.selections.primaryRange().head == BLOCKS.byteIndexOf("\n");
-	assert folds.clipped(e.doc, 20, true) == BLOCKS.byteIndexOf("}\nd");
-	e.select(caretAt(20));
-	assert folds.reveal(e) && folds.count() == 0;
-}
-
-test "display lines join the lines a fold hides" {
-	const e = editorAt(BLOCKS, caretAt(0));
-	const folds = new Folds(null);
-	assert folds.foldLine(e, 1);
-	const doc = e.doc;
-	const shown = folds.shown(doc);
-	assert !doc.lineHidden(shown, 1) && doc.lineHidden(shown, 2) && doc.lineHidden(shown, 5) && !doc.lineHidden(shown, 6);
-	assert doc.shownLine(shown, 5) == 1 && doc.shownLine(shown, 6) == 6;
-	assert doc.shownEnd(shown, 1) == doc.lineEnd(5) && doc.lineAfter(shown, 1) == 6 && doc.lineAfter(shown, 3) == 6;
-	assert doc.lineFolded(shown, 1) && doc.lineFolded(shown, 3) && !doc.lineFolded(shown, 0);
-	assert folds.toggleAt(doc, 1, false) == Toggle.Folded && folds.toggleAt(doc, 0, true) == Toggle.Open;
-	assert folds.toggleAt(doc, 0, false) == Toggle.None && folds.toggleAt(doc, 6, true) == Toggle.None;
-	assert folds.foldable(doc, 1) === null;
-	assert folds.unfoldLine(doc, 1) && folds.count() == 0;
-}
-
-test "lines inside a string or comment do not end the block they sit in" {
-	const text = "f() {\n  s = `\nraw\n`;\n  g();\n}\n";
-	const nodes: SyntaxNode[] = [
-		{ from: 0, to: text.byteLength, named: true, kind: "program" },
-		{ from: text.byteIndexOf("`"), to: text.byteIndexOf(";"), named: true, kind: "template_string" },
-		{ from: text.byteIndexOf(";") - 1, to: text.byteIndexOf(";"), named: false, kind: "`" },
-	];
-	const ancestor = (from: int32, to: int32): SyntaxNode | null => {
-		let best: SyntaxNode | null = null;
-		for (const n of nodes) {
-			if (n.from <= from && to <= n.to && n.to - n.from > to - from) { best = n; }
+	function shownText(e: Editor, folds: Folds): string {
+		const doc = e.doc;
+		let out = "";
+		let at = 0;
+		for (const f of folds.shown(doc)) {
+			out += doc.slice(at, f.from) + PLACEHOLDER;
+			at = f.to;
 		}
-		return best;
-	};
-	const e = editorAt(text, caretAt(0));
-	const plain = new Folds(null);
-	assert plain.fold(e);
-	assert shownText(e, plain) == "f() {⋯\nraw\n`;\n  g();\n}\n";
-	const _gone = plain.unfoldAll(e);
-	const aware = new Folds(ancestor);
-	assert aware.fold(e);
-	assert shownText(e, aware) == "f() {⋯}\n";
+		return out + doc.slice(at, doc.length());
+	}
+
+	test "a line that starts an indent folds to the line before its closing bracket's line" {
+		const e = editorAt(BLOCKS, [0]);
+		const folds = new Folds(null);
+		assert e.doc.startsIndent(0) && !e.doc.startsIndent(2) && e.doc.startsIndent(1);
+		assert folds.fold(e);
+		assert shownText(e, folds) == "function f() {⋯}\nd();\n";
+		assert !folds.fold(e) && folds.count() == 1;
+		assert folds.unfoldLines(e);
+		assert shownText(e, folds) == BLOCKS && folds.count() == 0;
+	}
+
+	test "without a closing bracket the fold ends at the last filled line of the block" {
+		const text = "def f():\n    a\n\n    b\n\nc\n";
+		const e = editorAt(text, [0]);
+		const folds = new Folds(null);
+		assert folds.fold(e);
+		assert shownText(e, folds) == "def f():⋯\n\nc\n";
+	}
+
+	test "fold takes the innermost block around the caret, then the next one out" {
+		const e = editorAt(BLOCKS, [BLOCKS.byteIndexOf("a();")]);
+		const folds = new Folds(null);
+		assert folds.fold(e);
+		assert shownText(e, folds) == "function f() {\n  if (x) {⋯}\n  c();\n}\nd();\n";
+		assert e.selections.primaryRange().head == BLOCKS.byteIndexOf("\n    a();");
+		assert folds.fold(e);
+		assert shownText(e, folds) == "function f() {⋯}\nd();\n";
+		assert folds.count() == 2;
+		assert folds.unfoldLines(e);
+		assert shownText(e, folds) == "function f() {\n  if (x) {⋯}\n  c();\n}\nd();\n";
+	}
+
+	test "a caret on the closing line folds the block it closes" {
+		const e = editorAt(BLOCKS, [BLOCKS.byteIndexOf("  }")]);
+		const folds = new Folds(null);
+		assert folds.fold(e);
+		assert shownText(e, folds) == "function f() {\n  if (x) {⋯}\n  c();\n}\nd();\n";
+	}
+
+	test "recursive folding takes every block around the caret, and recursive unfolding opens them all" {
+		const e = editorAt(BLOCKS, [BLOCKS.byteIndexOf("b();")]);
+		const folds = new Folds(null);
+		assert folds.foldRecursive(e);
+		assert folds.count() == 2;
+		assert shownText(e, folds) == "function f() {⋯}\nd();\n";
+		assert folds.unfoldLines(e) && folds.count() == 1;
+		assert folds.fold(e) && folds.count() == 2;
+		assert folds.unfoldRecursive(e) && folds.count() == 0;
+	}
+
+	test "fold all folds every block, and a level folds only the blocks that deep" {
+		const text = "a {\n  b {\n    x\n  }\n}\nc {\n  y\n}\n";
+		const e = editorAt(text, [text.byteLength]);
+		const folds = new Folds(null);
+		assert folds.foldAll(e);
+		assert folds.count() == 3;
+		assert shownText(e, folds) == "a {⋯}\nc {⋯}\n";
+		assert folds.unfoldAll(e) && folds.count() == 0;
+		assert folds.foldAtLevel(e, 2);
+		assert shownText(e, folds) == "a {\n  b {⋯}\n}\nc {\n  y\n}\n";
+		const _none = folds.unfoldAll(e);
+		e.select(single(text.byteIndexOf("y")));
+		assert folds.foldAtLevel(e, 1);
+		assert shownText(e, folds) == "a {⋯}\nc {\n  y\n}\n";
+	}
+
+	test "toggling folds an open line and unfolds a folded one" {
+		const e = editorAt(BLOCKS, [3]);
+		const folds = new Folds(null);
+		assert folds.toggleFold(e);
+		assert folds.count() == 1;
+		assert folds.toggleFold(e);
+		assert folds.count() == 0;
+	}
+
+	test "edits move a fold, and deleting all it holds drops it" {
+		const e = editorAt(BLOCKS, [0]);
+		const folds = new Folds(null);
+		assert folds.fold(e);
+		const doc = e.doc;
+		const _a = doc.splice({ from: 0, to: 0, text: "// x\n" });
+		assert shownText(e, folds) == "// x\nfunction f() {⋯}\nd();\n";
+		const f = folds.shown(doc)[0];
+		const _b = doc.splice({ from: f.from, to: f.from, text: " " });
+		assert shownText(e, folds) == "// x\nfunction f() { ⋯}\nd();\n";
+		const g = folds.shown(doc)[0];
+		const _c = doc.splice({ from: g.to, to: g.to, text: "!" });
+		assert shownText(e, folds) == "// x\nfunction f() { ⋯!}\nd();\n";
+		const h = folds.shown(doc)[0];
+		const _d = doc.splice({ from: h.from, to: h.to, text: "" });
+		assert folds.shown(doc).length == 0 && folds.count() == 0;
+	}
+
+	test "a caret inside a new fold moves to its start, and revealing a selection inside a fold opens it" {
+		const e = editorAt(BLOCKS, [BLOCKS.byteIndexOf("c();")]);
+		const folds = new Folds(null);
+		assert folds.foldLine(e, 0);
+		assert e.selections.primaryRange().head == BLOCKS.byteIndexOf("\n");
+		assert folds.clipped(e.doc, 20, true) == BLOCKS.byteIndexOf("}\nd");
+		e.select(single(20));
+		assert folds.reveal(e) && folds.count() == 0;
+	}
+
+	test "display lines join the lines a fold hides" {
+		const e = editorAt(BLOCKS, [0]);
+		const folds = new Folds(null);
+		assert folds.foldLine(e, 1);
+		const doc = e.doc;
+		const shown = folds.shown(doc);
+		assert !doc.lineHidden(shown, 1) && doc.lineHidden(shown, 2) && doc.lineHidden(shown, 5) && !doc.lineHidden(shown, 6);
+		assert doc.shownLine(shown, 5) == 1 && doc.shownLine(shown, 6) == 6;
+		assert doc.shownEnd(shown, 1) == doc.lineEnd(5) && doc.lineAfter(shown, 1) == 6 && doc.lineAfter(shown, 3) == 6;
+		assert doc.lineFolded(shown, 1) && doc.lineFolded(shown, 3) && !doc.lineFolded(shown, 0);
+		assert folds.toggleAt(doc, 1, false) == Toggle.Folded && folds.toggleAt(doc, 0, true) == Toggle.Open;
+		assert folds.toggleAt(doc, 0, false) == Toggle.None && folds.toggleAt(doc, 6, true) == Toggle.None;
+		assert folds.foldable(doc, 1) === null;
+		assert folds.unfoldLine(doc, 1) && folds.count() == 0;
+	}
+
+	test "lines inside a string or comment do not end the block they sit in" {
+		const text = "f() {\n  s = `\nraw\n`;\n  g();\n}\n";
+		const nodes: SyntaxNode[] = [
+			{ from: 0, to: text.byteLength, named: true, kind: "program" },
+			{ from: text.byteIndexOf("`"), to: text.byteIndexOf(";"), named: true, kind: "template_string" },
+			{ from: text.byteIndexOf(";") - 1, to: text.byteIndexOf(";"), named: false, kind: "`" },
+		];
+		const ancestor = (from: int32, to: int32): SyntaxNode | null => {
+			let best: SyntaxNode | null = null;
+			for (const n of nodes) {
+				if (n.from <= from && to <= n.to && n.to - n.from > to - from) { best = n; }
+			}
+			return best;
+		};
+		const e = editorAt(text, [0]);
+		const plain = new Folds(null);
+		assert plain.fold(e);
+		assert shownText(e, plain) == "f() {⋯\nraw\n`;\n  g();\n}\n";
+		const _gone = plain.unfoldAll(e);
+		const aware = new Folds(ancestor);
+		assert aware.fold(e);
+		assert shownText(e, aware) == "f() {⋯}\n";
+	}
+
+	test "revealing opens the folds that hold a selection's ends and leaves the others" {
+		const text = "a {\n  x\n}\nb {\n  y\n}\n";
+		const e = editorAt(text, [0]);
+		const folds = new Folds(null);
+		assert !folds.reveal(e);
+		assert folds.foldAll(e) && folds.count() == 2;
+		e.select(single(6));
+		assert folds.reveal(e) && folds.count() == 1;
+		e.select(single(0));
+		assert !folds.reveal(e) && folds.count() == 1;
+	}
+
+	test "unfolding a shown fold by its start opens that fold only" {
+		const text = "a {\n  x\n}\nb {\n  y\n}\n";
+		const e = editorAt(text, [0]);
+		const folds = new Folds(null);
+		assert folds.foldAll(e);
+		assert !folds.unfoldShown(e.doc, 5) && folds.count() == 2;
+		assert folds.unfoldShown(e.doc, 13) && folds.count() == 1;
+		assert folds.shown(e.doc)[0].from == 3;
+	}
 }

@@ -4,7 +4,7 @@ import { cellsIn, clusterCellsIn, nextClusterIn, offsetAtCellIn } from "../text/
 import { Tone } from "./tone";
 import { Severity } from "../model/assist/diagnostics";
 import { Inlay } from "../model/assist/inlays";
-import { Fold, PLACEHOLDER, foldsWithin, shownEnd, shownLine } from "../model/navigation/folds";
+import { Fold, PLACEHOLDER, foldsWithin, shownEnd, shownLine } from "../model/navigation/foldQueries";
 
 const TAB: int32 = 9;
 const SPACE: int32 = 32;

@@ -8,7 +8,8 @@
 
 import { Handle } from "std/ffi";
 import { Document } from "../model/core/document";
-import { Ancestor, Expander, SyntaxNode } from "../model/navigation/expand";
+import { Expander } from "../model/navigation/expand";
+import { Ancestor, SyntaxNode } from "../model/navigation/syntaxTree";
 import { Editor } from "../model/core/editor";
 import { single } from "../model/core/selection";
 import { isTrail } from "../text/clusters";
