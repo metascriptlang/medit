@@ -3,7 +3,7 @@ import { runCanvas, CanvasOptions, canvasOptions } from "../../../neon/src/platf
 import { exit } from "std/process";
 import { Clip } from "../commands/index";
 import { Link } from "../lsp/session";
-import { filePath } from "../lsp/uri";
+import { filePath } from "../lsp/protocol/uri";
 import { App, FileText, Platform } from "./app";
 import { EditorConfigFile } from "../model/editing/editorconfig";
 import { SAMPLE } from "./sample";

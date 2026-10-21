@@ -40,7 +40,7 @@ export function stop(this p: ServerProcess): void { serverClose(p.id); }
 export function ownProcessId(): int32 { return serverParentId(); }
 
 when (testBuild) {
-	import { Client, Reply } from "../../lsp/client";
+	import { Client, Reply } from "../../lsp/protocol/client";
 
 	test "msc lsp answers initialize through the pipes" {
 		const started = ServerProcess.start("msc lsp", "");

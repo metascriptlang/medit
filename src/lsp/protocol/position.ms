@@ -1,5 +1,5 @@
-import { Rope } from "../text/rope";
-import { Document } from "../model/core/document";
+import { Rope } from "../../text/rope";
+import { Document } from "../../model/document";
 
 export struct Position {
 	line: int32;

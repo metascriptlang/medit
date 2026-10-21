@@ -6,7 +6,7 @@ import { changeStamp, exists, isDir, readFile, rename, writeFile } from "std/fs"
 import { dirname, join, normalize, resolve } from "std/fs/path";
 import { Clip } from "../commands/index";
 import { Link } from "../lsp/session";
-import { filePath, fileUri } from "../lsp/uri";
+import { filePath, fileUri } from "../lsp/protocol/uri";
 import { App, FileText, Platform } from "./app";
 import { EditorConfigFile } from "../model/editing/editorconfig";
 import { Document } from "../model/core/document";

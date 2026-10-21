@@ -1,6 +1,6 @@
 import { Rope } from "../text/rope";
-import { Bias, Document } from "../model/core/document";
-import { Position, Range, offsetIn, offsetOf, positionIn } from "./position";
+import { Bias, Document } from "../model/document";
+import { Position, Range, offsetIn, offsetOf, positionIn } from "./protocol/position";
 
 const KEPT_VERSIONS: int32 = 10;
 

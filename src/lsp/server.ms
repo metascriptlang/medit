@@ -1,21 +1,19 @@
-import { Document, Edit, Bias } from "../model/core/document";
-import { Diagnostic, Problem, Severity } from "../model/assist/diagnostics";
-import { Completion } from "../model/assist/completion";
-import { snippetText } from "../model/assist/snippet";
-import { wordAround } from "../model/core/motion";
-import { Parameter, Signature, SignatureAsk, SignatureHelp } from "../model/assist/signatures";
-import { Occurrence } from "../model/assist/occurrences";
-import { OutlineItem } from "../model/assist/outline";
-import { Seek } from "../model/assist/references";
-import { ProjectSymbol } from "../model/assist/projectSymbols";
-import { CodeAction } from "../model/assist/actions";
-import { Inlay } from "../model/assist/inlays";
-import { refined } from "../model/editing/patch";
-import { Client, NotificationHandler, Reply, failed, quoted } from "./client";
+import { Document, Edit, Bias } from "../model/document";
+import { Diagnostic, Problem, Severity } from "../model/diagnostics";
+import { Completion, snippetText, wordAround } from "../model/completion";
+import { Parameter, Signature, SignatureAsk, SignatureHelp } from "../model/signatures";
+import { Occurrence } from "../model/occurrences";
+import { OutlineItem } from "../model/outline";
+import { Seek } from "../model/references";
+import { ProjectSymbol } from "../model/projectSymbols";
+import { CodeAction } from "../model/actions";
+import { Inlay } from "../model/inlays";
+import { refined } from "../model/patch";
+import { Client, NotificationHandler, Reply, failed, quoted } from "./protocol/client";
 import { DocumentSync, SyncKind } from "./sync";
-import { Position, Range, byteColumn, offsetOf, positionOf } from "./position";
-import { isKind } from "./json";
-import { sameFile } from "./uri";
+import { Position, Range, byteColumn, offsetOf, positionOf } from "./protocol/position";
+import { isKind } from "./protocol/json";
+import { sameFile } from "./protocol/uri";
 import { TAB_SIZE } from "../text/clusters";
 
 const CLIENT_CAPABILITIES = "{"
@@ -1027,8 +1025,8 @@ export class Server {
 }
 
 when (testBuild) {
-	import { framed } from "./rpc";
-	import { SignatureTrigger } from "../model/assist/signatures";
+	import { framed } from "./protocol/rpc";
+	import { SignatureTrigger } from "../model/signatures";
 
 	struct Wire {
 		sent: string[];

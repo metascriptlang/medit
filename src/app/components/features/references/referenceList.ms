@@ -2,7 +2,7 @@ import { Document } from "../../../../model/core/document";
 import { Place } from "../../../../model/assist/references";
 import { single } from "../../../../model/core/selection";
 import { caretPlace } from "../../../../view/status";
-import { filePath } from "../../../../lsp/uri";
+import { filePath } from "../../../../lsp/protocol/uri";
 import { FOREGROUND, MUTED } from "../../../theme";
 import { Row } from "../../content/lineRow";
 import { cellsOf, clipped } from "../completion/completionMenu";

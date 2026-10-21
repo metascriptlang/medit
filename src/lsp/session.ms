@@ -9,8 +9,8 @@ import { OutlineItem } from "../model/assist/outline";
 import { CodeAction } from "../model/assist/actions";
 import { Inlay } from "../model/assist/inlays";
 import { Server, Span, Target } from "./server";
-import { sameFile } from "./uri";
-import { positionOf } from "./position";
+import { sameFile } from "./protocol/uri";
+import { positionOf } from "./protocol/position";
 
 export interface Link {
 	send: (bytes: string) => boolean;
