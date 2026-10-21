@@ -138,9 +138,11 @@ export function defaultKeymap(): Keymap {
 		["ctrl+k ctrl+i", "hover"], ["F12", "goToDefinition"], ["F8", "nextDiagnostic"], ["shift+F8", "prevDiagnostic"],
 		["ctrl+Space", "showCompletions"], ["ctrl+i", "showSignatureHelp"], ["ctrl+shift+Space", "showSignatureHelp"],
 		["alt+shift+f", "format"], ["ctrl+k ctrl+f", "formatSelections"],
-		["F2", "rename"], ["shift+F12", "findReferences"], ["alt+shift+F12", "findReferences"],
+		["ctrl+F12", "goToTypeDefinition"], ["shift+F12", "goToImplementation"],
+		["F2", "rename"], ["alt+shift+F12", "findReferences"],
 		["F1", "palette"], ["ctrl+shift+p", "palette"],
-		["ctrl+p", "quickOpen"], ["ctrl+e", "quickOpen"], ["ctrl+shift+f", "projectSearch"],
+		["ctrl+p", "quickOpen"], ["ctrl+e", "quickOpen"], ["ctrl+shift+f", "projectSearch"], ["ctrl+t", "projectSymbols"],
+		["ctrl+shift+m", "projectDiagnostics"],
 		["ctrl+w", "closeTab"], ["ctrl+F4", "closeTab"], ["ctrl+shift+t", "reopenClosedTab"],
 		["ctrl+PageDown", "nextTab"], ["ctrl+PageUp", "previousTab"],
 		["ctrl+Tab", "switchTabs"], ["ctrl+shift+Tab", "switchTabsBack"],
@@ -320,4 +322,10 @@ test "ctrl+shift+f searches the project, and F3 keeps its find meaning" {
 	assert chord(m, press("f", false, false)) == "Unbound";
 	assert chord(m, { key: "F", ctrl: false, alt: true, shift: true, meta: false }) == "format";
 	assert chord(m, press("F3", false, false)) == "findNext" && chord(m, press("F3", false, true)) == "findPrev";
+}
+
+test "ctrl+shift+m lists the project's diagnostics, and F8 keeps stepping those of the file" {
+	const m = defaultKeymap();
+	assert chord(m, press("M", true, true)) == "projectDiagnostics";
+	assert chord(m, press("F8", false, false)) == "nextDiagnostic" && chord(m, press("F8", false, true)) == "prevDiagnostic";
 }

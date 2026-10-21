@@ -19,6 +19,7 @@ import { Query, nextMatch, prevMatch, selectAllMatches } from "./find";
 import { pairAround, typeText } from "./pairs";
 import { BracketPair, enclosingBrackets } from "./brackets";
 import { MenuMove } from "./completer";
+import { Seek } from "./references";
 import { Expander } from "./expand";
 import { Folds, lineAfter, shownEnd, shownLine } from "./folds";
 import { BlockComment, DocComment } from "./language";
@@ -56,7 +57,7 @@ export interface Context {
 	goToLine: () => void;
 	findAgain: (backwards: boolean) => void;
 	hover: () => void;
-	goToDefinition: () => void;
+	goTo: (seek: Seek) => void;
 	goToDiagnostic: (forward: boolean) => void;
 	showCompletions: () => void;
 	completionMenu: (move: MenuMove) => void;
@@ -1132,7 +1133,10 @@ export function commands(): Map<string, Command> {
 		if (!cx.workspace.stepSearch(false)) { cx.findAgain(true); }
 	});
 	table.set("hover", (e: Editor, cx: Context): void => { cx.hover(); });
-	table.set("goToDefinition", (e: Editor, cx: Context): void => { cx.goToDefinition(); });
+	table.set("goToDefinition", (e: Editor, cx: Context): void => { cx.goTo(Seek.Definitions); });
+	table.set("goToTypeDefinition", (e: Editor, cx: Context): void => { cx.goTo(Seek.TypeDefinitions); });
+	table.set("goToImplementation", (e: Editor, cx: Context): void => { cx.goTo(Seek.Implementations); });
+	table.set("goToDeclaration", (e: Editor, cx: Context): void => { cx.goTo(Seek.Declarations); });
 	table.set("nextDiagnostic", (e: Editor, cx: Context): void => { cx.goToDiagnostic(true); });
 	table.set("prevDiagnostic", (e: Editor, cx: Context): void => { cx.goToDiagnostic(false); });
 	table.set("showCompletions", (e: Editor, cx: Context): void => { cx.showCompletions(); });
@@ -1163,6 +1167,8 @@ export function commands(): Map<string, Command> {
 	table.set("palette", (e: Editor, cx: Context): void => { cx.palette(); });
 	table.set("quickOpen", (e: Editor, cx: Context): void => { cx.workspace.quickOpen(); });
 	table.set("projectSearch", (e: Editor, cx: Context): void => { cx.workspace.projectSearch(); });
+	table.set("projectSymbols", (e: Editor, cx: Context): void => { cx.workspace.projectSymbols(); });
+	table.set("projectDiagnostics", (e: Editor, cx: Context): void => { cx.workspace.projectDiagnostics(); });
 	table.set("closeTab", (e: Editor, cx: Context): void => { cx.workspace.closeTab(); });
 	table.set("reopenClosedTab", (e: Editor, cx: Context): void => { cx.workspace.reopenClosed(); });
 	table.set("reloadFile", (e: Editor, cx: Context): void => { cx.workspace.reloadFile(); });
@@ -1281,7 +1287,7 @@ function runner(
 		goToLine: (): void => {},
 		findAgain: (backwards: boolean): void => {},
 		hover: (): void => {},
-		goToDefinition: (): void => {},
+		goTo: (seek: Seek): void => {},
 		goToDiagnostic: (forward: boolean): void => {},
 		showCompletions: (): void => {},
 		completionMenu: (move: MenuMove): void => {},
