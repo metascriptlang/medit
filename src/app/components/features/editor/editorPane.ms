@@ -22,7 +22,7 @@ import {
 	press,
 } from "../../../../model/commands";
 import { Completer, MenuMove, Provider } from "../../../../model/completer";
-import { Completion, acceptLater, queryAt } from "../../../../model/completion";
+import { Choice, Completion, acceptLater, queryAt } from "../../../../model/completion";
 import { SignatureAsk, SignatureHelp, SignatureHelper, SignatureProvider } from "../../../../model/signatures";
 import { Formatter } from "../../../../model/format";
 import { Occurrence, Occurrences } from "../../../../model/occurrences";
@@ -44,7 +44,7 @@ import { Tone } from "../../../../view/tone";
 import { Diagnostic } from "../../../../model/diagnostics";
 import { Session, refusalOf } from "../../../../lsp/session";
 import { Span } from "../../../../lsp/server";
-import { CARET, FONT_SIZE, MUTED, PANEL, SELECTION } from "../../../theme";
+import { CARET, MUTED, PANEL } from "../../../theme";
 import { caretPlace, goToHelp, statusLine } from "../../../../view/status";
 import { Box, Overlay } from "../../ui/overlay";
 import { LineRow, Row } from "../../content/lineRow";
@@ -53,27 +53,23 @@ import { FindBar } from "../find/findBar";
 import { createFinder } from "../find/finder";
 import { GoToBar } from "../goto/goToBar";
 import { RenameField } from "../rename/renameField";
-import { referenceColumns, referenceRows } from "../references/referenceList";
-import { actionColumns, actionRows } from "../actions/actionList";
-import { outlineColumns, outlineRows } from "../outline/outlinePicker";
-import { PICKER_PADDING, PICKER_ROWS, Picker } from "../../ui/picker";
-import { paletteColumns, paletteOf, paletteRows } from "../palette/palettePicker";
-import { HoverCard, cardOf, cardSize, placed } from "../hover/hoverCard";
-import { CompletionMenu, MENU_BORDER, MENU_ROWS, menuColumns, menuPlaced, menuRows, scrolledTop } from "../completion/completionMenu";
+import { referenceColumns, referenceRow, whereColumns } from "../references/referenceList";
+import { actionColumns, actionRow } from "../actions/actionList";
+import { outlineColumns, outlineRow } from "../outline/outlinePicker";
+import { PICKER_ROWS, Picker, pickerBox } from "../../ui/picker";
+import { paletteColumns, paletteOf, paletteRow } from "../palette/palettePicker";
+import { HoverCard, cardSize, placed } from "../hover/hoverCard";
+import { Card, cardOf } from "../../content/card";
+import { CompletionMenu, MENU_ROWS, menuColumns } from "../completion/completionMenu";
+import { POPUP_BORDER, menuPlaced } from "../../ui/popup";
+import { PopupList } from "../../ui/popupList";
+import { tracked } from "../../ui/tracked";
+import { scrolledTop } from "../../../../view/cells";
 import { signatureCard, signaturePlaced } from "../signature/signatureCard";
 import { createBlink } from "./blink";
-import { Grid, framed, gutterWidth, painted, toggleCell } from "./paint";
+import { framed, gutterWidth, painted, toggleCell } from "./paint";
+import { Grid, measuredGrid } from "../../ui/grid";
 
-const PROBE = "MMMMMMMMMM";
-
-export function measuredGrid(handle: ViewHandle): Grid {
-	const probe = handle.measureText(PROBE, { fontSize: FONT_SIZE });
-	const ratio = PixelRatio.get();
-	return {
-		cellWidth: Math.round(probe.width / PROBE.length * ratio) / ratio,
-		rowHeight: Math.round(probe.height * ratio) / ratio,
-	};
-}
 const MULTI_CLICK_MS: float64 = 400;
 const HOVER_DELAY_MS: float64 = 300;
 const METASCRIPT = "metascript";
@@ -145,27 +141,25 @@ export function EditorPane(props: {
 	const listKeys = listKeymap();
 	const [listed, setListed] = createSignal<boolean>(false);
 	const [listBox, setListBox] = createSignal<Box>({ x: 0, y: 0, width: 0, height: 0, color: "" });
-	const [listPick, setListPick] = createSignal<Box>({ x: 0, y: 0, width: 0, height: 0, color: "" });
-	const listLines: List<Row> = createList<Row>([]);
+	const [listSeen, setListSeen] = createSignal<int32>(0, { equals: false });
 	let listTop = 0;
+	let listCount = 0;
+	let listSelected = -1;
+	let listColumns = 0;
+	let listCapacity = 0;
+	let listWhere = 0;
 	let placeReferences: () => void = (): void => {};
 	let referencesChanged: () => void = (): void => {};
 	const [outlined, setOutlined] = createSignal<boolean>(false);
-	const [outlineQuery, setOutlineQuery] = createSignal<string>("");
 	const [outlineBox, setOutlineBox] = createSignal<Box>({ x: 0, y: 0, width: 0, height: 0, color: "" });
-	const [outlinePick, setOutlinePick] = createSignal<Box>({ x: 0, y: 0, width: 0, height: 0, color: "" });
-	const outlineLines: List<Row> = createList<Row>([]);
-	let outlineTop = 0;
+	const [outlineSeen, setOutlineSeen] = createSignal<int32>(0, { equals: false });
 	let outlineFrom: Viewport | null = null;
 	let outlineHead = -1;
 	let placeOutline: () => void = (): void => {};
 	let outlineChanged: () => void = (): void => {};
 	const [paletted, setPaletted] = createSignal<boolean>(false);
-	const [paletteQuery, setPaletteQuery] = createSignal<string>("");
 	const [paletteBox, setPaletteBox] = createSignal<Box>({ x: 0, y: 0, width: 0, height: 0, color: "" });
-	const [palettePick, setPalettePick] = createSignal<Box>({ x: 0, y: 0, width: 0, height: 0, color: "" });
-	const paletteLines: List<Row> = createList<Row>([]);
-	let paletteTop = 0;
+	const [paletteSeen, setPaletteSeen] = createSignal<int32>(0, { equals: false });
 	let placePalette: () => void = (): void => {};
 	let paletteChanged: () => void = (): void => {};
 	let listing: () => boolean = (): boolean => false;
@@ -176,7 +170,7 @@ export function EditorPane(props: {
 	let areaWidth = 0.0;
 	const [carded, setCarded] = createSignal<boolean>(false);
 	const [cardBox, setCardBox] = createSignal<Box>({ x: 0, y: 0, width: 0, height: 0, color: "" });
-	const cardRows: List<Row> = createList<Row>([]);
+	const [hoverCard, setHoverCard] = createSignal<Card>({ rows: [], columns: 0 }, { equals: false });
 	let cardOver: Span | null = null;
 	let hoverTimer: float64 = -1;
 	let hoverAsked = -1;
@@ -185,12 +179,13 @@ export function EditorPane(props: {
 	const menuKeys = completionKeymap();
 	const [menued, setMenued] = createSignal<boolean>(false);
 	const [menuBox, setMenuBox] = createSignal<Box>({ x: 0, y: 0, width: 0, height: 0, color: "" });
-	const [menuPick, setMenuPick] = createSignal<Box>({ x: 0, y: 0, width: 0, height: 0, color: "" });
-	const menuLines: List<Row> = createList<Row>([]);
+	const [menuSeen, setMenuSeen] = createSignal<int32>(0, { equals: false });
 	let menuTop = 0;
+	let menuShownColumns = 0;
+	let menuCapacity = 0;
 	const [asided, setAsided] = createSignal<boolean>(false);
 	const [asideBox, setAsideBox] = createSignal<Box>({ x: 0, y: 0, width: 0, height: 0, color: "" });
-	const asideRows: List<Row> = createList<Row>([]);
+	const [asideCard, setAsideCard] = createSignal<Card>({ rows: [], columns: 0 }, { equals: false });
 	let menuChanged: () => void = (): void => {};
 	const provider: Provider = {
 		ask: (offset: int32, trigger: string | null, done: (items: Completion[], incomplete: boolean) => void): int32 =>
@@ -205,7 +200,7 @@ export function EditorPane(props: {
 	const signKeysSeveral = signatureKeymap(true);
 	const [signed, setSigned] = createSignal<boolean>(false);
 	const [signBox, setSignBox] = createSignal<Box>({ x: 0, y: 0, width: 0, height: 0, color: "" });
-	const signRows: List<Row> = createList<Row>([]);
+	const [signCard, setSignCard] = createSignal<Card>({ rows: [], columns: 0 }, { equals: false });
 	let signChanged: () => void = (): void => {};
 	const signatureProvider: SignatureProvider = {
 		ask: (q: SignatureAsk, done: (help: SignatureHelp | null) => void): int32 =>
@@ -360,7 +355,7 @@ export function EditorPane(props: {
 			height,
 			color: PANEL,
 		});
-		fill(asideRows, card.rows);
+		setAsideCard(card);
 		setAsided(true);
 	};
 
@@ -381,16 +376,11 @@ export function EditorPane(props: {
 		const columns = menuColumns(completer.items, completer.choices);
 		const cell = Math.max(0, cellIn(doc, frame[row], word, frameHints, folded()) - view.left);
 		const x = (gutterWidth(doc.lineCount()) + cell) * grid.cellWidth;
-		const place = menuPlaced(columns, Math.min(total, MENU_ROWS), x, row, view.rows, grid.rowHeight, grid.cellWidth, areaWidth, PANEL);
+		const place = menuPlaced(columns, Math.min(total, MENU_ROWS), x, row, view.rows, grid.rowHeight, grid.cellWidth, areaWidth);
 		menuTop = scrolledTop(menuTop, completer.selected, place.rows, total);
-		fill(menuLines, menuRows(completer.items, completer.choices, menuTop, place.rows, columns));
-		setMenuPick({
-			x: 0,
-			y: (completer.selected - menuTop) * grid.rowHeight,
-			width: place.box.width - 2 * MENU_BORDER,
-			height: grid.rowHeight,
-			color: SELECTION,
-		});
+		menuShownColumns = columns;
+		menuCapacity = place.rows;
+		setMenuSeen(0);
 		setMenuBox(place.box);
 		setMenued(true);
 		placeAside(place.box, place.above);
@@ -412,7 +402,7 @@ export function EditorPane(props: {
 		const x = (gutterWidth(doc.lineCount()) + cell) * grid.cellWidth;
 		const menu = menued() ? menuBox() : null;
 		setSignBox(signaturePlaced(card, x, row * grid.rowHeight, grid.rowHeight, grid.cellWidth, areaWidth, areaHeight, menu));
-		fill(signRows, card.rows);
+		setSignCard(card);
 		setSigned(true);
 	};
 
@@ -490,7 +480,7 @@ export function EditorPane(props: {
 		const cell = Math.max(0, cellIn(doc, frame[i], anchor, frameHints, folded()) - view.left);
 		const x = gutterWidth(doc.lineCount()) * grid.cellWidth + cell * grid.cellWidth;
 		setCardBox(placed(card, x, i * grid.rowHeight, grid.rowHeight, grid.cellWidth, areaWidth));
-		fill(cardRows, card.rows);
+		setHoverCard(card);
 		setCarded(true);
 	};
 
@@ -661,16 +651,14 @@ export function EditorPane(props: {
 		const columns = actions.shown() ? actionColumns(offered) : referenceColumns(doc, places);
 		const cell = actions.shown() ? Math.max(0, cellIn(doc, frame[row], head, frameHints, folded()) - view.left) : 0;
 		const x = (gutterWidth(doc.lineCount()) + cell) * grid.cellWidth;
-		const place = menuPlaced(columns, Math.min(total, MENU_ROWS), x, row, view.rows, grid.rowHeight, grid.cellWidth, areaWidth, PANEL);
+		const place = menuPlaced(columns, Math.min(total, MENU_ROWS), x, row, view.rows, grid.rowHeight, grid.cellWidth, areaWidth);
 		listTop = scrolledTop(listTop, selected, place.rows, total);
-		fill(listLines, actions.shown() ? actionRows(offered, listTop, place.rows, columns) : referenceRows(doc, places, listTop, place.rows, columns));
-		setListPick({
-			x: 0,
-			y: (selected - listTop) * grid.rowHeight,
-			width: place.box.width - 2 * MENU_BORDER,
-			height: grid.rowHeight,
-			color: SELECTION,
-		});
+		listCount = total;
+		listSelected = selected;
+		listColumns = columns;
+		listCapacity = place.rows;
+		listWhere = actions.shown() ? 0 : whereColumns(doc, places);
+		setListSeen(0);
 		setListBox(place.box);
 		setListed(true);
 	};
@@ -687,7 +675,6 @@ export function EditorPane(props: {
 		if (!outline.shown()) {
 			if (outlined()) {
 				outlineFrom = null;
-				setOutlineQuery("");
 				setOutlined(false);
 			}
 			paint();
@@ -697,7 +684,6 @@ export function EditorPane(props: {
 		if (outlineFrom === null) {
 			outlineFrom = view;
 			outlineHead = head;
-			outlineTop = 0;
 		}
 		view = head == outlineHead ? outlineFrom as Viewport : view.centered(doc.lineOf(head), doc.lineCount(), rowsIn, spanOf);
 		paint();
@@ -707,17 +693,8 @@ export function EditorPane(props: {
 		const total = outline.rows().length as int32;
 		const columns = outlineColumns(outline);
 		const count = Math.max(1, Math.min(PICKER_ROWS, view.rows - 3));
-		outlineTop = scrolledTop(outlineTop, outline.selected, count, total);
-		fill(outlineLines, outlineRows(outline, outlineTop, count, columns));
-		const width = columns * grid.cellWidth + 2 * PICKER_PADDING;
-		setOutlinePick({
-			x: 0,
-			y: (outline.selected - outlineTop) * grid.rowHeight,
-			width: columns * grid.cellWidth,
-			height: total == 0 ? 0 : grid.rowHeight,
-			color: SELECTION,
-		});
-		setOutlineBox({ x: Math.max(0, (areaWidth - width) / 2), y: 0, width, height: Math.min(total, count) * grid.rowHeight, color: PANEL });
+		setOutlineBox(pickerBox(columns, total, count, 0, areaWidth, grid.cellWidth, grid.rowHeight));
+		setOutlineSeen(0);
 		if (!outlined()) { setOutlined(true); }
 	};
 	const outlineConfirmed = (): void => {
@@ -737,7 +714,6 @@ export function EditorPane(props: {
 		if (palette.shown()) {
 			placePalette();
 		} else if (paletted()) {
-			setPaletteQuery("");
 			setPaletted(false);
 		}
 	};
@@ -746,17 +722,8 @@ export function EditorPane(props: {
 		const total = palette.rows().length as int32;
 		const columns = paletteColumns(palette);
 		const count = Math.max(1, Math.min(PICKER_ROWS, view.rows - 3));
-		paletteTop = scrolledTop(paletteTop, palette.selected, count, total);
-		fill(paletteLines, paletteRows(palette, paletteTop, count, columns));
-		const width = columns * grid.cellWidth + 2 * PICKER_PADDING;
-		setPalettePick({
-			x: 0,
-			y: (palette.selected - paletteTop) * grid.rowHeight,
-			width: columns * grid.cellWidth,
-			height: total == 0 ? 0 : grid.rowHeight,
-			color: SELECTION,
-		});
-		setPaletteBox({ x: Math.max(0, (areaWidth - width) / 2), y: 0, width, height: Math.min(total, count) * grid.rowHeight, color: PANEL });
+		setPaletteBox(pickerBox(columns, total, count, 0, areaWidth, grid.cellWidth, grid.rowHeight));
+		setPaletteSeen(0);
 		if (!paletted()) { setPaletted(true); }
 	};
 	placeRename = (): void => {
@@ -1055,13 +1022,13 @@ export function EditorPane(props: {
 		outline.close();
 		palette.close();
 		if (actions.shown() && listed() && e.button == 1 && inside(listBox(), e)) {
-			actions.pick(listTop + (Math.floor((e.locationY - listBox().y - MENU_BORDER) / grid.rowHeight) as int32));
+			actions.pick(listTop + (Math.floor((e.locationY - listBox().y - POPUP_BORDER) / grid.rowHeight) as int32));
 			return;
 		}
 		actions.close();
 		if (grid.cellWidth <= 0 || e.button != 1) { return; }
 		if (overMenu(e)) {
-			completer.pick(menuTop + (Math.floor((e.locationY - menuBox().y - MENU_BORDER) / grid.rowHeight) as int32));
+			completer.pick(menuTop + (Math.floor((e.locationY - menuBox().y - POPUP_BORDER) / grid.rowHeight) as int32));
 			run("confirmCompletion");
 			return;
 		}
@@ -1212,11 +1179,7 @@ export function EditorPane(props: {
 				})}
 				{ForList<Row>({
 					each: rows,
-					children: (r: Accessor<Row>): NeonNode => <LineRow
-						row={r()}
-						cellWidth={drawn().cellWidth}
-						rowHeight={drawn().rowHeight}
-					/>,
+					children: (r: Accessor<Row>): NeonNode => <LineRow row={r()} />,
 				})}
 				{ForList<Box>({
 					each: carets,
@@ -1225,43 +1188,32 @@ export function EditorPane(props: {
 				<Show when={preedit() != ""}>
 					<Preedit text={preedit()} at={caret()} cellWidth={drawn().cellWidth} />
 				</Show>
-				<HoverCard
-					shown={carded()}
-					box={cardBox()}
-					rows={cardRows}
-					cellWidth={drawn().cellWidth}
-					rowHeight={drawn().rowHeight}
-				/>
+				<HoverCard shown={carded()} box={cardBox()} card={hoverCard()} />
 				<CompletionMenu
 					shown={menued()}
 					box={menuBox()}
-					selected={menuPick()}
-					rows={menuLines}
-					cellWidth={drawn().cellWidth}
-					rowHeight={drawn().rowHeight}
+					capacity={tracked(menuSeen, (): int32 => menuCapacity)}
+					items={tracked(menuSeen, (): Completion[] => completer.items)}
+					choices={tracked(menuSeen, (): Choice[] => completer.choices)}
+					selected={tracked(menuSeen, (): int32 => completer.selected)}
+					columns={tracked(menuSeen, (): int32 => menuShownColumns)}
+					top={tracked(menuSeen, (): int32 => menuTop)}
 				/>
-				<HoverCard
-					shown={asided()}
-					box={asideBox()}
-					rows={asideRows}
-					cellWidth={drawn().cellWidth}
-					rowHeight={drawn().rowHeight}
-				/>
-				<CompletionMenu
+				<HoverCard shown={asided()} box={asideBox()} card={asideCard()} />
+				<PopupList
 					shown={listed()}
 					box={listBox()}
-					selected={listPick()}
-					rows={listLines}
-					cellWidth={drawn().cellWidth}
-					rowHeight={drawn().rowHeight}
+					capacity={tracked(listSeen, (): int32 => listCapacity)}
+					count={tracked(listSeen, (): int32 => listCount)}
+					selected={tracked(listSeen, (): int32 => listSelected)}
+					columns={tracked(listSeen, (): int32 => listColumns)}
+					top={tracked(listSeen, (): int32 => listTop)}
+					row={(k: int32, columns: int32): Row => {
+						listSeen();
+						return actions.shown() ? actionRow(actions.actions()[k], columns) : referenceRow(doc, references.places()[k], listWhere, columns);
+					}}
 				/>
-				<HoverCard
-					shown={signed()}
-					box={signBox()}
-					rows={signRows}
-					cellWidth={drawn().cellWidth}
-					rowHeight={drawn().rowHeight}
-				/>
+				<HoverCard shown={signed()} box={signBox()} card={signCard()} />
 			</View>
 			<FindBar finder={finder} moved={reveal} closed={focus} />
 			<GoToBar
@@ -1276,41 +1228,35 @@ export function EditorPane(props: {
 				placeholder="symbol"
 				shown={outlined()}
 				box={outlineBox()}
-				selected={outlinePick()}
-				rows={outlineLines}
-				query={outlineQuery()}
-				cellWidth={drawn().cellWidth}
-				rowHeight={drawn().rowHeight}
-				attach={(input: TextInputHandle): void => { input.focus(); }}
-				changed={(text: string): void => {
-					setOutlineQuery(text);
-					outline.search(text);
+				count={tracked(outlineSeen, (): int32 => outline.rows().length as int32)}
+				selected={tracked(outlineSeen, (): int32 => outline.selected)}
+				row={(k: int32, columns: int32): Row => {
+					outlineSeen();
+					return outlineRow(outline, k, columns);
 				}}
-				moved={(m: MenuMove): void => { outline.move(m); }}
-				confirmed={outlineConfirmed}
-				cancelled={outlineCancelled}
+				onQuery={(text: string): void => { outline.search(text); }}
+				onMove={(m: MenuMove): void => { outline.move(m); }}
+				onConfirm={outlineConfirmed}
+				onCancel={outlineCancelled}
 			/>
 			<Picker
 				placeholder="command"
 				shown={paletted()}
 				box={paletteBox()}
-				selected={palettePick()}
-				rows={paletteLines}
-				query={paletteQuery()}
-				cellWidth={drawn().cellWidth}
-				rowHeight={drawn().rowHeight}
-				attach={(input: TextInputHandle): void => { input.focus(); }}
-				changed={(text: string): void => {
-					setPaletteQuery(text);
-					palette.search(text);
+				count={tracked(paletteSeen, (): int32 => palette.rows().length as int32)}
+				selected={tracked(paletteSeen, (): int32 => palette.selected)}
+				row={(k: int32, columns: int32): Row => {
+					paletteSeen();
+					return paletteRow(palette, k, columns);
 				}}
-				moved={(m: MenuMove): void => { palette.move(m); }}
-				confirmed={(): void => {
+				onQuery={(text: string): void => { palette.search(text); }}
+				onMove={(m: MenuMove): void => { palette.move(m); }}
+				onConfirm={(): void => {
 					const name = palette.confirm();
 					focus();
 					if (name !== null) { run(name as string); }
 				}}
-				cancelled={(): void => {
+				onCancel={(): void => {
 					palette.close();
 					focus();
 				}}
@@ -1328,7 +1274,7 @@ export function EditorPane(props: {
 				cancelled={(): void => { renamer.cancel(); }}
 			/>
 			<View style={{ height: drawn().rowHeight, backgroundColor: PANEL }}>
-				<LineRow row={status()} cellWidth={drawn().cellWidth} rowHeight={drawn().rowHeight} />
+				<LineRow row={status()} />
 			</View>
 		</View>
 	</Show>;

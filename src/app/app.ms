@@ -1,11 +1,10 @@
 import { NeonNode } from "../../../neon/src/render/node";
 import { NeonEvent } from "../../../neon/src/render/event";
 import { Accessor, createSignal } from "../../../neon/src/core/signal";
-import { List, createList } from "../../../neon/src/core/list";
 import { onSettled } from "../../../neon/src/core/effect";
 import { Cleanup } from "../../../neon/src/core/types";
-import { ForKeyedBy, ForList, Show } from "../../../neon/src/macros/ui/flow";
-import { TextInputHandle, View, ViewHandle, Void } from "../../../neon/src/components/primitives";
+import { ForKeyedBy, Show } from "../../../neon/src/macros/ui/flow";
+import { View, ViewHandle, Void } from "../../../neon/src/components/primitives";
 import { Document } from "../model/document";
 import { Editor } from "../model/editor";
 import {
@@ -38,17 +37,20 @@ import { Away, editsIn } from "../lsp/server";
 import { acceptLater } from "../model/completion";
 import { OnDisk, onDisk, reloaded } from "../model/reload";
 import { offsetOf } from "../lsp/position";
-import { BACKGROUND, MUTED, PADDING, PANEL, SELECTION } from "./theme";
-import { EditorPane, measuredGrid } from "./components/features/editor/editorPane";
+import { BACKGROUND, MUTED, PADDING, PANEL } from "./theme";
+import { EditorPane } from "./components/features/editor/editorPane";
+import { Grid, GridContext, measuredGrid } from "./components/ui/grid";
+import { ListWindow } from "./components/ui/listWindow";
+import { tracked } from "./components/ui/tracked";
 import { Strip, TabBar, hitIn, stripOf, tabRow } from "./components/features/tabs/tabBar";
-import { Box, Overlay } from "./components/ui/overlay";
-import { PICKER_PADDING, PICKER_ROWS, Picker } from "./components/ui/picker";
+import { Box, NO_BOX } from "./components/ui/overlay";
+import { PICKER_ROWS, Picker, pickerBox } from "./components/ui/picker";
 import { LineRow, Row } from "./components/content/lineRow";
-import { quickOpenColumns, quickOpenRows, switcherRows } from "./components/features/quickOpen/quickOpenPicker";
-import { symbolRows } from "./components/features/symbols/symbolPicker";
-import { scrolledTop } from "./components/features/completion/completionMenu";
-import { SearchHandle, SearchPanel } from "./components/features/search/searchPanel";
-import { DiagnosticsHandle, DiagnosticsPanel } from "./components/features/diagnostics/diagnosticsPanel";
+import { fileRow, quickOpenColumns, quickOpenRow, switcherColumns } from "./components/features/quickOpen/quickOpenPicker";
+import { projectSymbolRow } from "./components/features/symbols/symbolPicker";
+import { SearchPanel } from "./components/features/search/searchPanel";
+import { createSearchService } from "./components/features/search/searchService";
+import { DiagnosticsPanel } from "./components/features/diagnostics/diagnosticsPanel";
 import { Problem } from "../model/diagnostics";
 import { FileProblems } from "../model/problems";
 
@@ -105,15 +107,6 @@ struct Spot {
 	at: int32;
 }
 
-function fill<T>(list: List<T>, items: T[]): void {
-	while (list.length() > items.length) { list.remove(list.length() - 1); }
-	for (let i = 0; i < items.length; i++) {
-		if (i < list.length()) { list.set(i, items[i]); } else { list.push(items[i]); }
-	}
-}
-
-const NO_BOX: Box = { x: 0, y: 0, width: 0, height: 0, color: "" };
-
 export function App(platform: Platform, first: string | null): NeonNode {
 	const tabs = new Tabs();
 	const items = new Map<string, Item>();
@@ -133,7 +126,7 @@ export function App(platform: Platform, first: string | null): NeonNode {
 	let strip: Strip = { cells: [], left: 0 };
 	let empty: ViewHandle | null = null;
 	let elsewhere = (files: Away[]): string | null => "nothing opens files yet";
-	let problems: DiagnosticsHandle | null = null;
+	const [problemsSeen, setProblemsSeen] = createSignal<int32>(0, { equals: false });
 
 	const sessionFor =(key: string, doc: Document, uri: string): [Session | null, string] => {
 		const language = languageOf(key);
@@ -146,7 +139,7 @@ export function App(platform: Platform, first: string | null): NeonNode {
 			connection = new Connection(link as Link, server, platform.rootUri, platform.processId);
 			(connection as Connection).editsElsewhere((files: Away[]): string | null => elsewhere(files));
 			(connection as Connection).watch((): void => {
-				if (problems !== null) { (problems as DiagnosticsHandle).refresh(); }
+				setProblemsSeen(0);
 			});
 			connections.set(server, connection as Connection);
 		}
@@ -186,18 +179,15 @@ export function App(platform: Platform, first: string | null): NeonNode {
 	const [keys, setKeys] = createSignal<string[]>(tabs.keys());
 	const [active, setActive] = createSignal<string>(tabs.active() === null ? "" : tabs.active() as string);
 	const [tabLine, setTabLine] = createSignal<Row>({ spans: [] });
-	const [drawnCell, setDrawnCell] = createSignal<float64>(0);
-	const [drawnRow, setDrawnRow] = createSignal<float64>(0);
+	const [drawnGrid, setDrawnGrid] = createSignal<Grid>({ cellWidth: 0, rowHeight: 0 });
 	const [opening, setOpening] = createSignal<boolean>(false);
-	const [openQuery, setOpenQuery] = createSignal<string>("");
 	const [openBox, setOpenBox] = createSignal<Box>(NO_BOX);
-	const [openPick, setOpenPick] = createSignal<Box>(NO_BOX);
-	const openLines: List<Row> = createList<Row>([]);
-	let openTop = 0;
+	const [openSeen, setOpenSeen] = createSignal<int32>(0, { equals: false });
 	const [switching, setSwitching] = createSignal<boolean>(false);
 	const [switchBox, setSwitchBox] = createSignal<Box>(NO_BOX);
-	const [switchPick, setSwitchPick] = createSignal<Box>(NO_BOX);
-	const switchLines: List<Row> = createList<Row>([]);
+	const [switchSeen, setSwitchSeen] = createSignal<int32>(0, { equals: false });
+	let switchPaths: string[] = [];
+	let switchColumns = 0;
 	let placeOpen: () => void = (): void => {};
 	const quickOpen = new QuickOpen((): void => { placeOpen(); });
 
@@ -396,37 +386,24 @@ export function App(platform: Platform, first: string | null): NeonNode {
 			if (switching()) { setSwitching(false); }
 			return;
 		}
-		const [rows, columns] = switcherRows(switchKeys.map((k: string): string => platform.shown(k)), PICKER_ROWS);
-		fill(switchLines, rows);
-		const boxWidth = columns * cellWidth + 2 * PICKER_PADDING;
-		setSwitchPick({ x: 0, y: switcher.selected * rowHeight, width: columns * cellWidth, height: rowHeight, color: SELECTION });
-		setSwitchBox({ x: Math.max(0, (width - boxWidth) / 2), y: rowHeight, width: boxWidth, height: rows.length * rowHeight, color: PANEL });
+		switchPaths = switchKeys.map((k: string): string => platform.shown(k));
+		switchColumns = switcherColumns(switchPaths);
+		setSwitchBox(pickerBox(switchColumns, switchPaths.length as int32, PICKER_ROWS, rowHeight, width, cellWidth, rowHeight));
+		setSwitchSeen(0);
 		if (!switching()) { setSwitching(true); }
 	};
 
 	placeOpen = (): void => {
 		if (!quickOpen.showing()) {
-			if (opening()) {
-				setOpening(false);
-				setOpenQuery("");
-			}
+			if (opening()) { setOpening(false); }
 			return;
 		}
 		if (cellWidth <= 0) { return; }
 		const total = quickOpen.rows().length as int32;
-		const columns = quickOpenColumns(width, cellWidth, PICKER_PADDING);
+		const columns = quickOpenColumns(width, cellWidth, PADDING);
 		const count = Math.max(1, Math.min(PICKER_ROWS, (Math.floor(height / rowHeight) as int32) - 4));
-		openTop = scrolledTop(openTop, quickOpen.selected, count, total);
-		fill(openLines, quickOpenRows(quickOpen, openTop, count, columns));
-		const boxWidth = columns * cellWidth + 2 * PICKER_PADDING;
-		setOpenPick({
-			x: 0,
-			y: (quickOpen.selected - openTop) * rowHeight,
-			width: columns * cellWidth,
-			height: total == 0 ? 0 : rowHeight,
-			color: SELECTION,
-		});
-		setOpenBox({ x: Math.max(0, (width - boxWidth) / 2), y: rowHeight, width: boxWidth, height: Math.min(total, count) * rowHeight, color: PANEL });
+		setOpenBox(pickerBox(columns, total, count, rowHeight, width, cellWidth, rowHeight));
+		setOpenSeen(0);
 		if (!opening()) { setOpening(true); }
 	};
 
@@ -463,11 +440,8 @@ export function App(platform: Platform, first: string | null): NeonNode {
 	};
 
 	const [listingSymbols, setListingSymbols] = createSignal<boolean>(false);
-	const [symbolQuery, setSymbolQuery] = createSignal<string>("");
 	const [symbolBox, setSymbolBox] = createSignal<Box>(NO_BOX);
-	const [symbolPick, setSymbolPick] = createSignal<Box>(NO_BOX);
-	const symbolLines: List<Row> = createList<Row>([]);
-	let symbolTop = 0;
+	const [symbolSeen, setSymbolSeen] = createSignal<int32>(0, { equals: false });
 	let placeSymbols: () => void = (): void => {};
 	const projectSymbols = new ProjectSymbols((uri: string): boolean => {
 		const key = platform.keyOfUri(uri);
@@ -476,27 +450,15 @@ export function App(platform: Platform, first: string | null): NeonNode {
 
 	placeSymbols = (): void => {
 		if (!projectSymbols.shown()) {
-			if (listingSymbols()) {
-				setListingSymbols(false);
-				setSymbolQuery("");
-			}
+			if (listingSymbols()) { setListingSymbols(false); }
 			return;
 		}
 		if (cellWidth <= 0) { return; }
 		const total = projectSymbols.rows().length as int32;
-		const columns = quickOpenColumns(width, cellWidth, PICKER_PADDING);
+		const columns = quickOpenColumns(width, cellWidth, PADDING);
 		const count = Math.max(1, Math.min(PICKER_ROWS, (Math.floor(height / rowHeight) as int32) - 4));
-		symbolTop = scrolledTop(symbolTop, projectSymbols.selected, count, total);
-		fill(symbolLines, symbolRows(projectSymbols, uriShown, symbolTop, count, columns));
-		const boxWidth = columns * cellWidth + 2 * PICKER_PADDING;
-		setSymbolPick({
-			x: 0,
-			y: (projectSymbols.selected - symbolTop) * rowHeight,
-			width: columns * cellWidth,
-			height: total == 0 ? 0 : rowHeight,
-			color: SELECTION,
-		});
-		setSymbolBox({ x: Math.max(0, (width - boxWidth) / 2), y: rowHeight, width: boxWidth, height: Math.min(total, count) * rowHeight, color: PANEL });
+		setSymbolBox(pickerBox(columns, total, count, rowHeight, width, cellWidth, rowHeight));
+		setSymbolSeen(0);
 		if (!listingSymbols()) { setListingSymbols(true); }
 	};
 
@@ -516,7 +478,8 @@ export function App(platform: Platform, first: string | null): NeonNode {
 		focusActive();
 	};
 
-	let search: SearchHandle | null = null;
+	const [searchOpen, setSearchOpen] = createSignal<boolean>(false, { equals: false });
+	const [problemsOpen, setProblemsOpen] = createSignal<boolean>(false, { equals: false });
 
 	const openHit = (key: string, hit: Hit): void => {
 		const failed = goTo(key);
@@ -534,6 +497,8 @@ export function App(platform: Platform, first: string | null): NeonNode {
 		return item === undefined ? null : (item as Item).editor.doc;
 	};
 
+	const searching = createSearchService(searchOpen, (q: Query): ProjectResults => platform.search(q, openDoc), openHit);
+
 	const problemFiles = (): FileProblems[] => {
 		let out: FileProblems[] = [];
 		for (const [server, connection] of connections) { out = out.concat(connection.files()); }
@@ -542,14 +507,10 @@ export function App(platform: Platform, first: string | null): NeonNode {
 
 	const workspace: Workspace = {
 		quickOpen: showQuickOpen,
-		projectSearch: (): void => {
-			if (search !== null) { (search as SearchHandle).show(); }
-		},
+		projectSearch: (): void => { setSearchOpen(true); },
 		projectSymbols: showProjectSymbols,
-		stepSearch: (forward: boolean): boolean => search !== null && (search as SearchHandle).step(forward),
-		projectDiagnostics: (): void => {
-			if (problems !== null) { (problems as DiagnosticsHandle).show(); }
-		},
+		stepSearch: (forward: boolean): boolean => searching.step(forward),
+		projectDiagnostics: (): void => { setProblemsOpen(true); },
 		openAt: (uri: string, line: int32, character: int32): string | null => {
 			const key = platform.keyOfUri(uri);
 			if (key === null) { return `cannot open ${uri}`; }
@@ -610,8 +571,7 @@ export function App(platform: Platform, first: string | null): NeonNode {
 			if (cell == cellWidth && row == rowHeight) { return; }
 			cellWidth = cell;
 			rowHeight = row;
-			setDrawnCell(cell);
-			setDrawnRow(row);
+			setDrawnGrid({ cellWidth: cell, rowHeight: row });
 			paintTabs();
 		},
 	};
@@ -637,6 +597,7 @@ export function App(platform: Platform, first: string | null): NeonNode {
 	};
 
 	return <Void style={{ backgroundColor: BACKGROUND, padding: PADDING }}>
+		<GridContext value={{ grid: drawnGrid }}>
 		<View
 			style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0 }}
 			ref={(handle: ViewHandle): void => { frame = handle; }}
@@ -654,8 +615,6 @@ export function App(platform: Platform, first: string | null): NeonNode {
 		>
 			<TabBar
 				row={tabLine()}
-				cellWidth={drawnCell()}
-				rowHeight={drawnRow()}
 				hit={(column: int32): TabHit | null => hitIn(strip, column)}
 				activate={(index: int32): void => { workspace.activateTab(index); }}
 				close={(index: int32): void => {
@@ -706,67 +665,60 @@ export function App(platform: Platform, first: string | null): NeonNode {
 				>
 					<LineRow
 						row={{ spans: [{ text: "ctrl+p opens a file · ctrl+shift+t reopens the last one closed", style: { color: MUTED } }] }}
-						cellWidth={drawnCell()}
-						rowHeight={drawnRow()}
 					/>
 				</View>
 			</Show>
 			<SearchPanel
-				cellWidth={drawnCell()}
-				rowHeight={drawnRow()}
-				search={(q: Query): ProjectResults => platform.search(q, openDoc)}
+				open={searchOpen()}
+				service={searching}
 				shown={platform.shown}
-				open={openHit}
-				closed={focusActive}
-				handle={(h: SearchHandle): void => { search = h; }}
+				onClose={(): void => {
+					setSearchOpen(false);
+					focusActive();
+				}}
 			/>
 			<DiagnosticsPanel
-				cellWidth={drawnCell()}
-				rowHeight={drawnRow()}
-				files={problemFiles}
+				open={problemsOpen()}
+				files={tracked(problemsSeen, (): FileProblems[] => problemFiles())}
 				shown={uriShown}
-				open={(uri: string, p: Problem): void => {
+				onOpen={(uri: string, p: Problem): void => {
 					const failed = workspace.openAt(uri, p.line, p.character);
 					if (failed !== null) { tell(failed as string); }
 				}}
-				closed={focusActive}
-				handle={(h: DiagnosticsHandle): void => { problems = h; }}
+				onClose={(): void => {
+					setProblemsOpen(false);
+					focusActive();
+				}}
 			/>
 			<Picker
 				placeholder="file"
 				shown={opening()}
 				box={openBox()}
-				selected={openPick()}
-				rows={openLines}
-				query={openQuery()}
-				cellWidth={drawnCell()}
-				rowHeight={drawnRow()}
-				attach={(input: TextInputHandle): void => { input.focus(); }}
-				changed={(text: string): void => {
-					setOpenQuery(text);
-					quickOpen.query(text);
+				count={tracked(openSeen, (): int32 => quickOpen.rows().length as int32)}
+				selected={tracked(openSeen, (): int32 => quickOpen.selected)}
+				row={(k: int32, columns: int32): Row => {
+					openSeen();
+					return quickOpenRow(quickOpen, k, columns);
 				}}
-				moved={(m: MenuMove): void => { quickOpen.move(m); }}
-				confirmed={confirmQuickOpen}
-				cancelled={hideQuickOpen}
+				onQuery={(text: string): void => { quickOpen.query(text); }}
+				onMove={(m: MenuMove): void => { quickOpen.move(m); }}
+				onConfirm={confirmQuickOpen}
+				onCancel={hideQuickOpen}
 			/>
 			<Picker
 				placeholder="symbol"
 				shown={listingSymbols()}
 				box={symbolBox()}
-				selected={symbolPick()}
-				rows={symbolLines}
-				query={symbolQuery()}
-				cellWidth={drawnCell()}
-				rowHeight={drawnRow()}
-				attach={(input: TextInputHandle): void => { input.focus(); }}
-				changed={(text: string): void => {
-					setSymbolQuery(text);
-					projectSymbols.query(text);
+				count={tracked(symbolSeen, (): int32 => projectSymbols.rows().length as int32)}
+				selected={tracked(symbolSeen, (): int32 => projectSymbols.selected)}
+				row={(k: int32, columns: int32): Row => {
+					symbolSeen();
+					return projectSymbolRow(projectSymbols, uriShown, k, columns);
 				}}
-				moved={(m: MenuMove): void => { projectSymbols.move(m); }}
-				confirmed={confirmProjectSymbol}
-				cancelled={hideProjectSymbols}
+				onQuery={(text: string): void => { projectSymbols.query(text); }}
+				onMove={(m: MenuMove): void => { projectSymbols.move(m); }}
+				onConfirm={confirmProjectSymbol}
+				onCancel={hideProjectSymbols}
 			/>
 			<Show when={switching()}>
 				<View
@@ -775,18 +727,22 @@ export function App(platform: Platform, first: string | null): NeonNode {
 						left: switchBox().x,
 						top: switchBox().y,
 						width: switchBox().width,
-						padding: PICKER_PADDING,
+						padding: PADDING,
 						backgroundColor: PANEL,
 					}}>
-					<View style={{ height: switchBox().height, overflow: "hidden" }}>
-						<Overlay box={switchPick()} />
-						{ForList<Row>({
-							each: switchLines,
-							children: (r: Accessor<Row>): NeonNode => <LineRow row={r()} cellWidth={drawnCell()} rowHeight={drawnRow()} />,
-						})}
-					</View>
+					<ListWindow
+						count={tracked(switchSeen, (): int32 => Math.min(PICKER_ROWS, switchPaths.length as int32))}
+						capacity={tracked(switchSeen, (): int32 => Math.min(PICKER_ROWS, switchPaths.length as int32))}
+						selected={tracked(switchSeen, (): int32 => switcher.selected)}
+						columns={tracked(switchSeen, (): int32 => switchColumns)}
+						row={(k: int32, columns: int32): Row => {
+							switchSeen();
+							return fileRow(switchPaths[k], [], columns);
+						}}
+					/>
 				</View>
 			</Show>
 		</View>
+		</GridContext>
 	</Void>;
 }
