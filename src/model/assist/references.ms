@@ -1,6 +1,6 @@
 import { Anchor, Bias } from "../core/document";
 import { Editor } from "../core/editor";
-import { MenuMove } from "./completer";
+import { MenuMove, moved } from "../lists/menu";
 import { Selections, end, primaryRange, single, start } from "../core/selection";
 
 export struct Place {
@@ -135,12 +135,7 @@ export class References {
 	move(m: MenuMove): void {
 		const n = this.held.length as int32;
 		if (n == 0) { return; }
-		this.selected = match (m) {
-			MenuMove.Previous => this.selected > 0 ? this.selected - 1 : n - 1,
-			MenuMove.Next => this.selected + 1 < n ? this.selected + 1 : 0,
-			MenuMove.First => 0,
-			MenuMove.Last => n - 1,
-		};
+		this.selected = moved(this.selected, n, m);
 		this.preview();
 		this.changed();
 	}

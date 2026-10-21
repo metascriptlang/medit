@@ -18,7 +18,7 @@ import { Sel, Selections, cursorAt, primaryRange, sameSelections, single, span }
 import { Query, nextMatch, prevMatch, selectAllMatches } from "../model/navigation/find";
 import { pairAround, typeText } from "../model/editing/pairs";
 import { BracketPair, enclosingBrackets } from "../model/editing/brackets";
-import { MenuMove } from "../model/assist/completer";
+import { MenuMove } from "../model/lists/menu";
 import { Seek } from "../model/assist/references";
 import { Expander } from "../model/navigation/expand";
 import { Folds, lineAfter, shownEnd, shownLine } from "../model/navigation/folds";

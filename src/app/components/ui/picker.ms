@@ -6,7 +6,7 @@ import { Accessor } from "../../../../../neon/src/core/signal";
 import { List } from "../../../../../neon/src/core/list";
 import { ForList, Show } from "../../../../../neon/src/macros/ui/flow";
 import { TextInputHandle, View } from "../../../../../neon/src/components/primitives";
-import { MenuMove } from "../../../model/assist/completer";
+import { MenuMove } from "../../../model/lists/menu";
 import { PANEL } from "../../theme";
 import { Field } from "./field";
 import { Box, Overlay } from "./overlay";

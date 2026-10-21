@@ -20,7 +20,7 @@ import {
 import { guessIndent } from "../model/editing/indent";
 import { EditorConfigFile, editorConfigFor, indentFor } from "../model/editing/editorconfig";
 import { Clip } from "../commands/index";
-import { MenuMove } from "../model/assist/completer";
+import { MenuMove } from "../model/lists/menu";
 import { Tabs } from "../model/workspace/tabs";
 import { QuickOpen } from "../model/workspace/quickOpen";
 import { ProjectSymbol, ProjectSymbols } from "../model/assist/projectSymbols";

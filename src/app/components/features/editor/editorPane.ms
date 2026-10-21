@@ -21,7 +21,8 @@ import {
 	insertText,
 	press,
 } from "../../../../commands/index";
-import { Completer, MenuMove, Provider } from "../../../../model/assist/completer";
+import { Completer, Provider } from "../../../../model/assist/completer";
+import { MenuMove } from "../../../../model/lists/menu";
 import { Completion, queryAt } from "../../../../model/assist/completion";
 import { acceptLater } from "../../../../model/core/lateEdits";
 import { SignatureAsk, SignatureHelp, SignatureHelper, SignatureProvider } from "../../../../model/assist/signatures";

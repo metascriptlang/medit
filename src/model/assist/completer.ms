@@ -4,14 +4,8 @@ import { start } from "../core/selection";
 import { isWordByte } from "../core/motion";
 import { Choice, Completion, accept, bufferWords, queryAt, ranked } from "./completion";
 import { acceptLater } from "../core/lateEdits";
+import { MenuMove, moved } from "../lists/menu";
 import { charsOf } from "../../text/fuzzy";
-
-export enum MenuMove {
-	Previous,
-	Next,
-	First,
-	Last,
-}
 
 export interface Provider {
 	ask: (offset: int32, trigger: string | null, done: (items: Completion[], incomplete: boolean) => void) => int32;
@@ -177,12 +171,7 @@ export class Completer {
 	move(m: MenuMove): void {
 		const n = this.choices.length as int32;
 		if (n == 0) { return; }
-		const next = match (m) {
-			MenuMove.Previous => this.selected > 0 ? this.selected - 1 : n - 1,
-			MenuMove.Next => this.selected + 1 < n ? this.selected + 1 : 0,
-			MenuMove.First => 0,
-			MenuMove.Last => n - 1,
-		};
+		const next = moved(this.selected, n, m);
 		if (next != this.selected) {
 			this.selected = next;
 			this.resolveSelected();

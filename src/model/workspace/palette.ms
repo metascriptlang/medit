@@ -1,4 +1,4 @@
-import { MenuMove } from "../assist/completer";
+import { MenuMove, moved } from "../lists/menu";
 import { FuzzyMatch, charsOf, fuzzyMatch, isLower, isUpper, lowered } from "../../text/fuzzy";
 
 export struct PaletteCommand {
@@ -81,12 +81,7 @@ export class Palette {
 	move(m: MenuMove): void {
 		const n = this.listed.length as int32;
 		if (n == 0) { return; }
-		this.selected = match (m) {
-			MenuMove.Previous => this.selected > 0 ? this.selected - 1 : n - 1,
-			MenuMove.Next => this.selected + 1 < n ? this.selected + 1 : 0,
-			MenuMove.First => 0,
-			MenuMove.Last => n - 1,
-		};
+		this.selected = moved(this.selected, n, m);
 		this.changed();
 	}
 

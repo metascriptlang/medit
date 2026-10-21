@@ -1,6 +1,6 @@
 import { Edit } from "../core/document";
 import { Editor } from "../core/editor";
-import { MenuMove } from "./completer";
+import { MenuMove, moved } from "../lists/menu";
 import { acceptLater } from "../core/lateEdits";
 import { end, primaryRange, start } from "../core/selection";
 
@@ -70,12 +70,7 @@ export class CodeActions {
 	move(m: MenuMove): void {
 		const n = this.listed.length as int32;
 		if (n == 0) { return; }
-		this.selected = match (m) {
-			MenuMove.Previous => this.selected > 0 ? this.selected - 1 : n - 1,
-			MenuMove.Next => this.selected + 1 < n ? this.selected + 1 : 0,
-			MenuMove.First => 0,
-			MenuMove.Last => n - 1,
-		};
+		this.selected = moved(this.selected, n, m);
 		this.changed();
 	}
 
