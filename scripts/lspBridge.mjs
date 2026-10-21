@@ -169,7 +169,7 @@ function serveList(req, res) {
 	answer(res, 200, { ...cors, "Content-Type": "application/json; charset=utf-8" }, JSON.stringify({ rootUri: pathToFileURL(root).href, files: projectFiles() }));
 }
 
-// Keep matching, cutting and limits in step with src/model/projectSearch.ms: the page merges
+// Keep matching, cutting and limits in step with src/model/workspace/projectSearch.ms: the page merges
 // these hits with its own searches of open files.
 const MAX_RESULT_FILES = 5000;
 const MAX_RESULT_HITS = 10000;
