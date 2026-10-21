@@ -35,6 +35,7 @@ import { Link, Session } from "../lsp/session";
 import { Connection } from "../lsp/connection";
 import { Away, editsIn } from "../lsp/server";
 import { acceptLater } from "../model/completion";
+import { OnDisk, onDisk, reloaded } from "../model/reload";
 import { offsetOf } from "../lsp/position";
 import { BACKGROUND, MUTED, PADDING, PANEL, SELECTION } from "./theme";
 import { EditorPane, measuredGrid } from "./components/features/editor/editorPane";
@@ -48,6 +49,7 @@ import { SearchHandle, SearchPanel } from "./components/features/search/searchPa
 
 const HIGHLIGHT_LIMIT: int32 = 512 * 1024;
 const CLOSED_KEPT: int32 = 20;
+const DISK_POLL_MS: int32 = 1000;
 
 export struct FileText {
 	text: string;
@@ -60,6 +62,7 @@ export interface Platform {
 	fail: (message: string) => void;
 	read: (key: string) => FileText;
 	store: (key: string, text: string) => string | null;
+	stamps: (keys: string[]) => string[];
 	files: () => string[];
 	search: (q: Query, openDoc: (key: string) => Document | null) => ProjectResults;
 	editorConfigs: (key: string) => EditorConfigFile[];
@@ -79,6 +82,9 @@ class Item {
 	serverNote: string;
 	handle: PaneHandle | null = null;
 	pendingJump: int32 = -1;
+	stamp: string = "";
+	conflict: boolean = false;
+	overwriteArmed: int32 = -1;
 
 	constructor(key: string, editor: Editor, syntax: Syntax | null, session: Session | null, serverNote: string) {
 		this.key = key;
@@ -143,6 +149,7 @@ export function App(platform: Platform, first: string | null): NeonNode {
 			if (activate) { tabs.open(key); }
 			return null;
 		}
+		const stamp = platform.stamps([key])[0];
 		const file = platform.read(key);
 		if (file.error !== null) { return file.error as string; }
 		const editor = new Editor(new Document(file.text));
@@ -155,7 +162,9 @@ export function App(platform: Platform, first: string | null): NeonNode {
 		editor.finalNewlineOnSave = settings.insertFinalNewline ?? endsWithNewlineOnSave(key);
 		const syntax = covers(key) && editor.doc.length() <= HIGHLIGHT_LIMIT ? new Syntax() : null;
 		const [session, note] = sessionFor(key, editor.doc, file.uri);
-		items.set(key, new Item(key, editor, syntax, session, note));
+		const item = new Item(key, editor, syntax, session, note);
+		item.stamp = stamp;
+		items.set(key, item);
 		if (activate) { tabs.open(key); } else { const _added = tabs.add(key); }
 		return null;
 	};
@@ -226,6 +235,66 @@ export function App(platform: Platform, first: string | null): NeonNode {
 		if (failed === null) { shownTabs(); }
 		return failed;
 	};
+
+	const stored = (item: Item, text: string): string | null => {
+		const version = item.editor.doc.version();
+		if (item.conflict && item.overwriteArmed != version) {
+			item.overwriteArmed = version;
+			return `${platform.shown(item.key)} changed on disk since it was read: save again to overwrite it`;
+		}
+		const failed = platform.store(item.key, text);
+		if (failed !== null) { return failed; }
+		item.stamp = platform.stamps([item.key])[0];
+		item.conflict = false;
+		item.overwriteArmed = -1;
+		return null;
+	};
+
+	const reloadItem = (item: Item): void => {
+		const stamp = platform.stamps([item.key])[0];
+		const file = platform.read(item.key);
+		if (file.error !== null) {
+			tell(file.error as string);
+			return;
+		}
+		reloaded(item.editor, file.text);
+		item.stamp = stamp;
+		item.conflict = false;
+		item.overwriteArmed = -1;
+		if (item.handle !== null) { (item.handle as PaneHandle).repaint(); }
+	};
+
+	const checkDisk = (): void => {
+		const keys = tabs.keys();
+		if (keys.length == 0) { return; }
+		const now = platform.stamps(keys);
+		let changed = false;
+		for (let i = 0; i < (keys.length as int32); i++) {
+			const item = items.get(keys[i]) as Item;
+			const shown = platform.shown(item.key);
+			match (onDisk(item.stamp, now[i], item.editor.isDirty())) {
+				OnDisk.Same => {}
+				OnDisk.Reload => {
+					reloadItem(item);
+					changed = true;
+				}
+				OnDisk.Conflict => {
+					item.stamp = now[i];
+					item.conflict = true;
+					tell(`${shown} changed on disk while it has unsaved edits`);
+					changed = true;
+				}
+				OnDisk.Deleted => {
+					item.stamp = "";
+					item.editor.markUnsaved();
+					tell(`${shown} was deleted on disk`);
+					changed = true;
+				}
+			}
+		}
+		if (changed) { paintTabs(); }
+	};
+	const _polling = setInterval(checkDisk, DISK_POLL_MS);
 
 	elsewhere = (files: Away[]): string | null => {
 		const keys: string[] = [];
@@ -443,6 +512,11 @@ export function App(platform: Platform, first: string | null): NeonNode {
 			const failed = open(switchKeys[picked as int32]);
 			if (failed !== null) { tell(failed as string); }
 		},
+		reloadFile: (): void => {
+			const item = activeItem();
+			if (item !== null) { reloadItem(item as Item); }
+			paintTabs();
+		},
 		reopenClosed: (): void => {
 			while (closed.length > 0) {
 				const spot = closed.pop() as Spot;
@@ -511,7 +585,7 @@ export function App(platform: Platform, first: string | null): NeonNode {
 							path={platform.shown(item.key)}
 							syntax={item.syntax}
 							clip={platform.clip}
-							save={(text: string): string | null => platform.store(item.key, text)}
+							save={(text: string): string | null => stored(item, text)}
 							fail={platform.fail}
 							session={item.session}
 							serverNote={item.serverNote}

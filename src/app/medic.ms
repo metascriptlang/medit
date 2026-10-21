@@ -2,7 +2,7 @@ import { NeonNode } from "../../../neon/src/render/node";
 import { runWindow, DesktopOptions, desktopOptions } from "../../../neon/src/platform/ion/window";
 import { Clipboard } from "../../../neon/src/api/clipboard";
 import { argv, cwd, exit } from "std/process";
-import { exists, isDir, readFile, rename, writeFile } from "std/fs";
+import { changeStamp, exists, isDir, readFile, rename, writeFile } from "std/fs";
 import { dirname, join, normalize, resolve } from "std/fs/path";
 import { Clip } from "../model/commands";
 import { Link } from "../lsp/session";
@@ -87,6 +87,7 @@ function hostFor(root: string): Platform {
 				: { text: "", uri: "", error: `cannot read ${key}: ${text.error.toString()}` };
 		},
 		store,
+		stamps: (keys: string[]): string[] => keys.map((key: string): string => changeStamp(key)),
 		files: (): string[] => projectFiles(root),
 		search: (q: Query, openDoc: (key: string) => Document | null): ProjectResults => searchProject(
 			projectFiles(root).map((shown: string): string => canonical(join(root, shown))),

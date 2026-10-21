@@ -1202,6 +1202,9 @@ export function EditorPane(props: {
 							notice = message;
 							if (grid.cellWidth > 0) { paint(); }
 						},
+						repaint: (): void => {
+							if (grid.cellWidth > 0) { paint(); }
+						},
 					});
 				}}
 				imeRect={{

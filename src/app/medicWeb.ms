@@ -10,7 +10,7 @@ import { SAMPLE } from "./sample";
 import { Document } from "../model/document";
 import { Query } from "../model/find";
 import { ProjectResults, searchProject, withOpenFiles } from "../model/projectSearch";
-import { queryParam, requestFile, requestFiles, requestSearch } from "./lsp/socketWeb";
+import { queryParam, requestFile, requestFiles, requestSearch, requestStamps } from "./lsp/socketWeb";
 import { socketLink } from "./lsp/socketLink";
 
 const FONT_PATH = "assets/JetBrainsMonoNL-Regular.ttf";
@@ -40,6 +40,7 @@ function sampleHost(lsp: string): Platform {
 		read: (key: string): FileText => key == SAMPLE_PATH ? { text: SAMPLE, uri: SAMPLE_URI, error: null }
 			: { text: "", uri: "", error: `the web build has no file ${key}: start the bridge with --root` },
 		store: (key: string, text: string): string | null => `the web build has no file to save ${text.byteLength} bytes to`,
+		stamps: (keys: string[]): string[] => keys.map((key: string): string => ""),
 		files: (): string[] => [],
 		search: (q: Query, openDoc: (key: string) => Document | null): ProjectResults => searchProject(
 			[SAMPLE_PATH],
@@ -118,6 +119,24 @@ function searchThrough(base: string, q: Query): ProjectResults {
 	return parsed.value;
 }
 
+struct Stamps {
+	stamps: string[];
+}
+
+function stampsThrough(base: string, keys: string[]): string[] {
+	const reply = requestStamps(base, keys);
+	if (reply.status != 200) {
+		console.log(`medic: stamping files through the bridge: ${reply.status} ${reply.text}`);
+		return keys.map((key: string): string => "");
+	}
+	const parsed = JSON.parse<Stamps>(reply.text);
+	if (!parsed.ok || parsed.value.stamps.length != keys.length) {
+		console.log(`medic: the bridge sent stamps that do not match ${keys.length} files: ${reply.text}`);
+		return keys.map((key: string): string => "");
+	}
+	return parsed.value.stamps;
+}
+
 function bridgeHost(lsp: string, base: string, rootUri: string): Platform {
 	const rootPath = filePath(rootUri) as string;
 	const dir = rootPath.endsWith("/") ? rootPath.byteSlice(0, rootPath.byteLength - 1) : rootPath;
@@ -135,6 +154,7 @@ function bridgeHost(lsp: string, base: string, rootUri: string): Platform {
 			const reply = requestFile("PUT", base, key, text);
 			return reply.status == 204 ? null : `saving ${key} through the bridge: ${reply.status} ${reply.text}`;
 		},
+		stamps: (keys: string[]): string[] => stampsThrough(base, keys),
 		files: (): string[] => {
 			const listing = listThrough(base);
 			return listing === null ? [] : (listing as Listing).files;

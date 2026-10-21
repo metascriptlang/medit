@@ -3,6 +3,7 @@ export interface PaneHandle {
 	head: () => int32;
 	jumpTo: (offset: int32) => void;
 	tell: (message: string) => void;
+	repaint: () => void;
 }
 
 export interface Workspace {
@@ -16,6 +17,7 @@ export interface Workspace {
 	switchTabs: (last: boolean) => void;
 	keyUp: (ctrl: boolean) => void;
 	reopenClosed: () => void;
+	reloadFile: () => void;
 	navigate: (back: boolean) => void;
 	changed: () => void;
 	measured: (cellWidth: float64, rowHeight: float64) => void;
@@ -33,6 +35,7 @@ export function noWorkspace(): Workspace {
 		switchTabs: (last: boolean): void => {},
 		keyUp: (ctrl: boolean): void => {},
 		reopenClosed: (): void => {},
+		reloadFile: (): void => {},
 		navigate: (back: boolean): void => {},
 		changed: (): void => {},
 		measured: (cellWidth: float64, rowHeight: float64): void => {},

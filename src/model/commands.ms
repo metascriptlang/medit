@@ -1165,6 +1165,7 @@ export function commands(): Map<string, Command> {
 	table.set("projectSearch", (e: Editor, cx: Context): void => { cx.workspace.projectSearch(); });
 	table.set("closeTab", (e: Editor, cx: Context): void => { cx.workspace.closeTab(); });
 	table.set("reopenClosedTab", (e: Editor, cx: Context): void => { cx.workspace.reopenClosed(); });
+	table.set("reloadFile", (e: Editor, cx: Context): void => { cx.workspace.reloadFile(); });
 	table.set("nextTab", (e: Editor, cx: Context): void => { cx.workspace.stepTab(true); });
 	table.set("previousTab", (e: Editor, cx: Context): void => { cx.workspace.stepTab(false); });
 	table.set("activateTab1", (e: Editor, cx: Context): void => { cx.workspace.activateTab(0); });
