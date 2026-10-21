@@ -23,6 +23,7 @@ import { Clip } from "../model/commands";
 import { MenuMove } from "../model/completer";
 import { Tabs } from "../model/tabs";
 import { QuickOpen } from "../model/quickOpen";
+import { ProjectSymbol, ProjectSymbols } from "../model/projectSymbols";
 import { Query } from "../model/find";
 import { Hit, ProjectResults } from "../model/projectSearch";
 import { Switcher, SWITCHER_DELAY_MS } from "../model/switcher";
@@ -31,7 +32,7 @@ import { single } from "../model/selection";
 import { KeyPress, chordOf } from "../input/keymap";
 import { TabEntry, TabHit } from "../view/tabStrip";
 import { Syntax, covers } from "../syntax/syntax";
-import { Link, Session } from "../lsp/session";
+import { Link, Session, refusalOf } from "../lsp/session";
 import { Connection } from "../lsp/connection";
 import { Away, editsIn } from "../lsp/server";
 import { acceptLater } from "../model/completion";
@@ -44,8 +45,12 @@ import { Box, Overlay } from "./components/ui/overlay";
 import { PICKER_PADDING, PICKER_ROWS, Picker } from "./components/ui/picker";
 import { LineRow, Row } from "./components/content/lineRow";
 import { quickOpenColumns, quickOpenRows, switcherRows } from "./components/features/quickOpen/quickOpenPicker";
+import { symbolRows } from "./components/features/symbols/symbolPicker";
 import { scrolledTop } from "./components/features/completion/completionMenu";
 import { SearchHandle, SearchPanel } from "./components/features/search/searchPanel";
+import { DiagnosticsHandle, DiagnosticsPanel } from "./components/features/diagnostics/diagnosticsPanel";
+import { Problem } from "../model/diagnostics";
+import { FileProblems } from "../model/problems";
 
 const HIGHLIGHT_LIMIT: int32 = 512 * 1024;
 const CLOSED_KEPT: int32 = 20;
@@ -128,8 +133,9 @@ export function App(platform: Platform, first: string | null): NeonNode {
 	let strip: Strip = { cells: [], left: 0 };
 	let empty: ViewHandle | null = null;
 	let elsewhere = (files: Away[]): string | null => "nothing opens files yet";
+	let problems: DiagnosticsHandle | null = null;
 
-	const sessionFor = (key: string, doc: Document, uri: string): [Session | null, string] => {
+	const sessionFor =(key: string, doc: Document, uri: string): [Session | null, string] => {
 		const language = languageOf(key);
 		if (language === null || platform.link === null) { return [null, ""]; }
 		const { id, server } = language as Language;
@@ -139,6 +145,9 @@ export function App(platform: Platform, first: string | null): NeonNode {
 			if (link === null) { return [null, `cannot start ${server}`]; }
 			connection = new Connection(link as Link, server, platform.rootUri, platform.processId);
 			(connection as Connection).editsElsewhere((files: Away[]): string | null => elsewhere(files));
+			(connection as Connection).watch((): void => {
+				if (problems !== null) { (problems as DiagnosticsHandle).refresh(); }
+			});
 			connections.set(server, connection as Connection);
 		}
 		return [(connection as Connection).open(doc, uri, id), ""];
@@ -206,6 +215,11 @@ export function App(platform: Platform, first: string | null): NeonNode {
 		} else if ((item as Item).handle !== null) {
 			((item as Item).handle as PaneHandle).focus();
 		}
+	};
+
+	const uriShown = (uri: string): string => {
+		const key = platform.keyOfUri(uri);
+		return key === null ? uri : platform.shown(key as string);
 	};
 
 	const tell = (message: string): void => {
@@ -448,6 +462,60 @@ export function App(platform: Platform, first: string | null): NeonNode {
 		jumpTo(key, Math.min(doc.lineStart(l) + c, doc.lineEnd(l)));
 	};
 
+	const [listingSymbols, setListingSymbols] = createSignal<boolean>(false);
+	const [symbolQuery, setSymbolQuery] = createSignal<string>("");
+	const [symbolBox, setSymbolBox] = createSignal<Box>(NO_BOX);
+	const [symbolPick, setSymbolPick] = createSignal<Box>(NO_BOX);
+	const symbolLines: List<Row> = createList<Row>([]);
+	let symbolTop = 0;
+	let placeSymbols: () => void = (): void => {};
+	const projectSymbols = new ProjectSymbols((uri: string): boolean => {
+		const key = platform.keyOfUri(uri);
+		return key !== null && platform.shown(key as string) != key;
+	}, tell, (): void => { placeSymbols(); });
+
+	placeSymbols = (): void => {
+		if (!projectSymbols.shown()) {
+			if (listingSymbols()) {
+				setListingSymbols(false);
+				setSymbolQuery("");
+			}
+			return;
+		}
+		if (cellWidth <= 0) { return; }
+		const total = projectSymbols.rows().length as int32;
+		const columns = quickOpenColumns(width, cellWidth, PICKER_PADDING);
+		const count = Math.max(1, Math.min(PICKER_ROWS, (Math.floor(height / rowHeight) as int32) - 4));
+		symbolTop = scrolledTop(symbolTop, projectSymbols.selected, count, total);
+		fill(symbolLines, symbolRows(projectSymbols, uriShown, symbolTop, count, columns));
+		const boxWidth = columns * cellWidth + 2 * PICKER_PADDING;
+		setSymbolPick({
+			x: 0,
+			y: (projectSymbols.selected - symbolTop) * rowHeight,
+			width: columns * cellWidth,
+			height: total == 0 ? 0 : rowHeight,
+			color: SELECTION,
+		});
+		setSymbolBox({ x: Math.max(0, (width - boxWidth) / 2), y: rowHeight, width: boxWidth, height: Math.min(total, count) * rowHeight, color: PANEL });
+		if (!listingSymbols()) { setListingSymbols(true); }
+	};
+
+	const showProjectSymbols = (): void => {
+		const item = activeItem();
+		const session = item === null ? null : (item as Item).session;
+		projectSymbols.open({
+			ask: (query: string, done: (found: ProjectSymbol[] | null) => void): int32 =>
+				session === null ? -1 : (session as Session).workspaceSymbols(query, done),
+			cancel: (id: int32): void => { if (session !== null) { (session as Session).cancel(id); } },
+			refusal: (): string => refusalOf(session, "does not find symbols across the project"),
+		});
+	};
+
+	const hideProjectSymbols = (): void => {
+		projectSymbols.close();
+		focusActive();
+	};
+
 	let search: SearchHandle | null = null;
 
 	const openHit = (key: string, hit: Hit): void => {
@@ -466,12 +534,22 @@ export function App(platform: Platform, first: string | null): NeonNode {
 		return item === undefined ? null : (item as Item).editor.doc;
 	};
 
+	const problemFiles = (): FileProblems[] => {
+		let out: FileProblems[] = [];
+		for (const [server, connection] of connections) { out = out.concat(connection.files()); }
+		return out;
+	};
+
 	const workspace: Workspace = {
 		quickOpen: showQuickOpen,
 		projectSearch: (): void => {
 			if (search !== null) { (search as SearchHandle).show(); }
 		},
+		projectSymbols: showProjectSymbols,
 		stepSearch: (forward: boolean): boolean => search !== null && (search as SearchHandle).step(forward),
+		projectDiagnostics: (): void => {
+			if (problems !== null) { (problems as DiagnosticsHandle).show(); }
+		},
 		openAt: (uri: string, line: int32, character: int32): string | null => {
 			const key = platform.keyOfUri(uri);
 			if (key === null) { return `cannot open ${uri}`; }
@@ -544,8 +622,18 @@ export function App(platform: Platform, first: string | null): NeonNode {
 			"ctrl+p" | "ctrl+e" => { showQuickOpen(); }
 			"ctrl+shift+t" => { workspace.reopenClosed(); }
 			"ctrl+shift+f" => { workspace.projectSearch(); }
+			"ctrl+shift+m" => { workspace.projectDiagnostics(); }
 			_ => {}
 		}
+	};
+
+	const confirmProjectSymbol = (): void => {
+		const picked = projectSymbols.confirm();
+		focusActive();
+		if (picked === null) { return; }
+		const s = picked as ProjectSymbol;
+		const failed = workspace.openAt(s.uri, s.line, s.character);
+		if (failed !== null) { tell(failed as string); }
 	};
 
 	return <Void style={{ backgroundColor: BACKGROUND, padding: PADDING }}>
@@ -561,6 +649,7 @@ export function App(platform: Platform, first: string | null): NeonNode {
 				}
 				paintTabs();
 				placeOpen();
+				placeSymbols();
 			}}
 		>
 			<TabBar
@@ -631,6 +720,18 @@ export function App(platform: Platform, first: string | null): NeonNode {
 				closed={focusActive}
 				handle={(h: SearchHandle): void => { search = h; }}
 			/>
+			<DiagnosticsPanel
+				cellWidth={drawnCell()}
+				rowHeight={drawnRow()}
+				files={problemFiles}
+				shown={uriShown}
+				open={(uri: string, p: Problem): void => {
+					const failed = workspace.openAt(uri, p.line, p.character);
+					if (failed !== null) { tell(failed as string); }
+				}}
+				closed={focusActive}
+				handle={(h: DiagnosticsHandle): void => { problems = h; }}
+			/>
 			<Picker
 				placeholder="file"
 				shown={opening()}
@@ -648,6 +749,24 @@ export function App(platform: Platform, first: string | null): NeonNode {
 				moved={(m: MenuMove): void => { quickOpen.move(m); }}
 				confirmed={confirmQuickOpen}
 				cancelled={hideQuickOpen}
+			/>
+			<Picker
+				placeholder="symbol"
+				shown={listingSymbols()}
+				box={symbolBox()}
+				selected={symbolPick()}
+				rows={symbolLines}
+				query={symbolQuery()}
+				cellWidth={drawnCell()}
+				rowHeight={drawnRow()}
+				attach={(input: TextInputHandle): void => { input.focus(); }}
+				changed={(text: string): void => {
+					setSymbolQuery(text);
+					projectSymbols.query(text);
+				}}
+				moved={(m: MenuMove): void => { projectSymbols.move(m); }}
+				confirmed={confirmProjectSymbol}
+				cancelled={hideProjectSymbols}
 			/>
 			<Show when={switching()}>
 				<View

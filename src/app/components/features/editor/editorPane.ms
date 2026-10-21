@@ -27,7 +27,7 @@ import { SignatureAsk, SignatureHelp, SignatureHelper, SignatureProvider } from 
 import { Formatter } from "../../../../model/format";
 import { Occurrence, Occurrences } from "../../../../model/occurrences";
 import { Renamer, Renaming } from "../../../../model/rename";
-import { Place, References } from "../../../../model/references";
+import { Place, References, Seek, nounOf } from "../../../../model/references";
 import { CodeAction, CodeActions } from "../../../../model/actions";
 import { Inlay, InlayHints } from "../../../../model/inlays";
 import { Outline, OutlineItem } from "../../../../model/outline";
@@ -42,8 +42,8 @@ import { Syntax, covers } from "../../../../syntax/syntax";
 import { Bias, Document, Edit } from "../../../../model/document";
 import { Tone } from "../../../../view/tone";
 import { Diagnostic } from "../../../../model/diagnostics";
-import { Session } from "../../../../lsp/session";
-import { Span, Target } from "../../../../lsp/server";
+import { Session, refusalOf } from "../../../../lsp/session";
+import { Span } from "../../../../lsp/server";
 import { CARET, FONT_SIZE, MUTED, PANEL, SELECTION } from "../../../theme";
 import { caretPlace, goToHelp, statusLine } from "../../../../view/status";
 import { Box, Overlay } from "../../ui/overlay";
@@ -556,11 +556,11 @@ export function EditorPane(props: {
 		return -1;
 	};
 
-	const jumped = (target: Target, row: int32): void => {
-		const here = target.here as Span;
-		const oneLine = doc.lineOf(here.from) == doc.lineOf(here.to);
-		editor.select({ ranges: [oneLine ? span(here.from, here.to) : span(here.from, here.from)], primary: 0 });
-		if (row >= 0) { view = { ...view, line: Math.max(0, doc.lineOf(here.from) - row), sub: 0 }; }
+	const jumped = (from: int32, to: int32): void => {
+		const row = keptRow(editor.selections.primaryRange().head);
+		const oneLine = doc.lineOf(from) == doc.lineOf(to);
+		editor.select({ ranges: [oneLine ? span(from, to) : span(from, from)], primary: 0 });
+		if (row >= 0) { view = { ...view, line: Math.max(0, doc.lineOf(from) - row), sub: 0 }; }
 		jumping = true;
 		reveal();
 	};
@@ -614,13 +614,14 @@ export function EditorPane(props: {
 		setRenamed(true);
 	};
 	const references = new References(editor, {
-		ask: (offset: int32, done: (found: Place[] | null) => void): int32 =>
-			session === null ? -1 : (session as Session).references(offset, done),
+		ask: (seek: Seek, offset: int32, done: (found: Place[] | null) => void): int32 =>
+			session === null ? -1 : (session as Session).locate(seek, offset, done),
 		cancel: (id: int32): void => { if (session !== null) { (session as Session).cancel(id); } },
+		refusal: (seek: Seek): string => refusalOf(session, `does not find ${nounOf(seek)}`),
 	}, (message: string): void => {
 		notice = message;
 		paint();
-	}, (): void => { referencesChanged(); }, (p: Place): string | null => props.workspace.openAt(p.uri, p.line, p.character));
+	}, (): void => { referencesChanged(); }, (p: Place): string | null => props.workspace.openAt(p.uri, p.line, p.character), jumped);
 	referencesChanged = (): void => {
 		if (grid.cellWidth > 0) { reveal(); }
 	};
@@ -820,27 +821,10 @@ export function EditorPane(props: {
 			const head = editor.selections.primaryRange().head;
 			after = (): void => { hoverAt(head); };
 		},
-		goToDefinition: (): void => {
-			if (session === null) {
-				notice = "no language server for this file";
-				return;
-			}
-			const head = editor.selections.primaryRange().head;
-			const row = keptRow(head);
-			const asked = (session as Session).definition(head, (found: Target[]): void => {
-				if (found.length == 0) {
-					notice = "no definition found";
-				} else if (found[0].here !== null) {
-					jumped(found[0], row);
-					return;
-				} else {
-					const failed = props.workspace.openAt(found[0].uri, found[0].range.start.line, found[0].range.start.character);
-					if (failed === null) { return; }
-					notice = failed;
-				}
-				paint();
-			});
-			if (asked < 0) { notice = (session as Session).ready() ? "the language server has no definitions" : "the language server is not ready"; }
+		goTo: (seek: Seek): void => {
+			completer.hide();
+			actions.close();
+			references.find(seek);
 		},
 		goToDiagnostic: (forward: boolean): void => {
 			const start = editor.selections.primaryRange().start();
@@ -877,7 +861,7 @@ export function EditorPane(props: {
 		findReferences: (): void => {
 			completer.hide();
 			actions.close();
-			references.find();
+			references.find(Seek.References);
 		},
 		moveList: (move: MenuMove): void => {
 			if (actions.shown()) { actions.move(move); }
