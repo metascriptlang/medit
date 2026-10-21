@@ -1,5 +1,5 @@
 import { Document } from "./document";
-import { cellsIn, nextClusterIn, offsetAtCellIn, prevClusterIn } from "../../text/clusters";
+import { cellsIn, isTrail, nextClusterIn, offsetAtCellIn, prevClusterIn } from "../../text/clusters";
 
 const NEWLINE: int32 = "\n".code;
 const CLUSTER_LOOKBACK: int32 = 64;
@@ -153,6 +153,18 @@ export function smartHome(this doc: Document, offset: int32): int32 {
 	return offset > indent || offset == doc.lineStart(line) ? indent : doc.lineStart(line);
 }
 
+export function forwardToBoundary(this doc: Document, at: int32): int32 {
+	let boundary = at;
+	while (boundary < doc.length() && isTrail(doc.byteAt(boundary))) { boundary += 1; }
+	return boundary;
+}
+
+export function backToBoundary(this doc: Document, at: int32): int32 {
+	let boundary = at;
+	while (boundary > 0 && isTrail(doc.byteAt(boundary))) { boundary -= 1; }
+	return boundary;
+}
+
 test "a cluster holds a surrogate pair, its combining marks and a ZWJ sequence" {
 	const d = new Document("a😀é👩‍💻👍🏽x");
 	assert d.nextCluster(0) == 1;
@@ -274,4 +286,11 @@ test "the indent of a blank line ends at its line end" {
 	assert d.indentEnd(0) == 2;
 	assert d.indentEnd(1) == 5;
 	assert d.indentEnd(2) == 8;
+}
+
+test "a boundary search steps off the continuation bytes of a character, never past the ends" {
+	const d = new Document("aé😀");
+	assert d.forwardToBoundary(2) == 3 && d.forwardToBoundary(4) == 7 && d.forwardToBoundary(3) == 3;
+	assert d.backToBoundary(2) == 1 && d.backToBoundary(6) == 3 && d.backToBoundary(0) == 0;
+	assert d.forwardToBoundary(7) == 7;
 }

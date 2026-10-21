@@ -1,5 +1,5 @@
 import { Document } from "../core/document";
-import { backToBoundary, forwardToBoundary } from "../navigation/find";
+import { backToBoundary, forwardToBoundary } from "../core/motion";
 
 const BRACKET_REACH: int32 = 64 * 1024;
 const NONE: int32 = -1;

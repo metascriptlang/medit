@@ -1,8 +1,7 @@
 import { Bias, Document, Edit } from "../core/document";
 import { Editor, mapThrough } from "../core/editor";
-import { isWordByte } from "../core/motion";
+import { backToBoundary, forwardToBoundary, isWordByte } from "../core/motion";
 import { Sel, end, primaryRange, single, span, start } from "../core/selection";
-import { isTrail } from "../../text/clusters";
 
 const WINDOW: int32 = 64 * 1024;
 const UPPER_A: uint8 = 0x41;
@@ -41,18 +40,6 @@ function patternOf(q: Query): Pattern {
 	if (q.text.byteLength == 0) { throw new Error("find: an empty needle matches everywhere"); }
 	const fold = !q.caseSensitive;
 	return { needle: fold ? asciiFolded(q.text) : q.text, fold, wholeWord: q.wholeWord };
-}
-
-export function forwardToBoundary(this doc: Document, at: int32): int32 {
-	let boundary = at;
-	while (boundary < doc.length() && isTrail(doc.byteAt(boundary))) { boundary += 1; }
-	return boundary;
-}
-
-export function backToBoundary(this doc: Document, at: int32): int32 {
-	let boundary = at;
-	while (boundary > 0 && isTrail(doc.byteAt(boundary))) { boundary -= 1; }
-	return boundary;
 }
 
 function windowText(this doc: Document, from: int32, to: int32, p: Pattern): string {
