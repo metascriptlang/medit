@@ -1,5 +1,5 @@
-import { Document } from "../../model/document";
-import { Parameter, Signature, SignatureAsk, SignatureHelp } from "../../model/signatures";
+import { Document } from "../../model/core/document";
+import { Parameter, Signature, SignatureAsk, SignatureHelp } from "../../model/assist/signatures";
 import { present, quoted, withField } from "../protocol/json";
 import { documentationOf } from "../protocol/markup";
 import { byteColumn } from "../protocol/position";
@@ -63,7 +63,7 @@ export function signatureHelp(r: Requests, doc: Document, q: SignatureAsk, done:
 }
 
 when (testBuild) {
-	import { SignatureTrigger } from "../../model/signatures";
+	import { SignatureTrigger } from "../../model/assist/signatures";
 	import { reply, serving } from "../testing";
 
 	test "signature help finds parameters by text or UTF-16 range and sends the shown help back on a retrigger" {

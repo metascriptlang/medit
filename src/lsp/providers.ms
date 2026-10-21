@@ -1,15 +1,15 @@
-import { Edit } from "../model/document";
-import { Completion } from "../model/completion";
-import { Provider } from "../model/completer";
-import { SignatureAsk, SignatureHelp, SignatureProvider } from "../model/signatures";
-import { Occurrence, OccurrenceProvider } from "../model/occurrences";
-import { Inlay, InlayProvider } from "../model/inlays";
-import { FormatProvider } from "../model/format";
-import { RenameProvider } from "../model/rename";
-import { Place, ReferenceProvider, Seek, nounOf } from "../model/references";
-import { ActionProvider, CodeAction } from "../model/actions";
-import { OutlineItem, SymbolProvider } from "../model/outline";
-import { ProjectSymbol, ProjectSymbolProvider } from "../model/projectSymbols";
+import { Edit } from "../model/core/document";
+import { Completion } from "../model/assist/completion";
+import { Provider } from "../model/assist/completer";
+import { SignatureAsk, SignatureHelp, SignatureProvider } from "../model/assist/signatures";
+import { Occurrence, OccurrenceProvider } from "../model/assist/occurrences";
+import { Inlay, InlayProvider } from "../model/assist/inlays";
+import { FormatProvider } from "../model/assist/format";
+import { RenameProvider } from "../model/assist/rename";
+import { Place, ReferenceProvider, Seek, nounOf } from "../model/assist/references";
+import { ActionProvider, CodeAction } from "../model/assist/actions";
+import { OutlineItem, SymbolProvider } from "../model/assist/outline";
+import { ProjectSymbol, ProjectSymbolProvider } from "../model/assist/projectSymbols";
 import { Session, refusalOf } from "./session";
 
 export interface Waits {
@@ -132,8 +132,8 @@ export function projectSymbolProvider(session: Session | null): ProjectSymbolPro
 }
 
 when (testBuild) {
-	import { Document } from "../model/document";
-	import { SignatureTrigger } from "../model/signatures";
+	import { Document } from "../model/core/document";
+	import { SignatureTrigger } from "../model/assist/signatures";
 	import { SERVES_ALL, initialized } from "./testing";
 
 	class Clock {

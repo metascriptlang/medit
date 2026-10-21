@@ -42,7 +42,7 @@ import { KeyPress, Outcome, completionKeymap, defaultKeymap, listKeymap, signatu
 import { Viewport, centered, dragScrollRows } from "../../../../view/viewport";
 import { VisualRow, cellIn, offsetIn, rowCells, rowIndexOf, rowsOf, shownCellIn, textOffsetIn } from "../../../../view/wrap";
 import { Syntax, covers } from "../../../../syntax/syntax";
-import { Bias, Document, Edit, TextRange } from "../../../../model/document";
+import { Bias, Document, Edit, TextRange } from "../../../../model/core/document";
 import { Tone } from "../../../../view/tone";
 import { Diagnostic } from "../../../../model/assist/diagnostics";
 import { Session, refusalOf } from "../../../../lsp/session";

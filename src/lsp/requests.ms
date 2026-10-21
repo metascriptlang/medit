@@ -1,5 +1,5 @@
-import { Bias, Document, Edit, TextRange } from "../model/document";
-import { refined } from "../model/patch";
+import { Bias, Document, Edit, TextRange } from "../model/core/document";
+import { refined } from "../model/editing/patch";
 import { DocumentSync } from "./sync";
 import { Position, Range, positionOf, rangeOf } from "./protocol/position";
 import { quoted } from "./protocol/json";

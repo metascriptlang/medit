@@ -1,5 +1,5 @@
-import { Bias, Document } from "../../model/document";
-import { Inlay } from "../../model/inlays";
+import { Bias, Document } from "../../model/core/document";
+import { Inlay } from "../../model/assist/inlays";
 import { withField } from "../protocol/json";
 import { Range, positionFrom, positionOf } from "../protocol/position";
 import { Requests, documentParams } from "../requests";

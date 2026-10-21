@@ -1,5 +1,5 @@
-import { Bias, Document, TextRange } from "../../model/document";
-import { Occurrence } from "../../model/occurrences";
+import { Bias, Document, TextRange } from "../../model/core/document";
+import { Occurrence } from "../../model/assist/occurrences";
 import { rangeOf } from "../protocol/position";
 import { Requests, positionParams, spanIn } from "../requests";
 

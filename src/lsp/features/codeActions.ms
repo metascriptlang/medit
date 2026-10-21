@@ -1,6 +1,6 @@
-import { Document } from "../../model/document";
-import { Diagnostic } from "../../model/diagnostics";
-import { CodeAction } from "../../model/actions";
+import { Document } from "../../model/core/document";
+import { Diagnostic } from "../../model/assist/diagnostics";
+import { CodeAction } from "../../model/assist/actions";
 import { present, quoted, withField } from "../protocol/json";
 import { Range, positionOf } from "../protocol/position";
 import { EditsDone, Requests, Seen, documentParams } from "../requests";
@@ -91,8 +91,8 @@ function applied(r: Requests, doc: Document, seen: Seen, a: JsonValue, done: Edi
 }
 
 when (testBuild) {
-	import { Edit } from "../../model/document";
-	import { Severity } from "../../model/diagnostics";
+	import { Edit } from "../../model/core/document";
+	import { Severity } from "../../model/assist/diagnostics";
 	import { framed } from "../protocol/rpc";
 	import { Away } from "../workspaceEdit";
 	import { reply, serving } from "../testing";

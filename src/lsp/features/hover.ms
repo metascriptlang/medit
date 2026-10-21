@@ -1,4 +1,4 @@
-import { Bias, Document, TextRange } from "../../model/document";
+import { Bias, Document, TextRange } from "../../model/core/document";
 import { hoverText } from "../protocol/markup";
 import { rangeOf } from "../protocol/position";
 import { Requests, positionParams, spanIn } from "../requests";

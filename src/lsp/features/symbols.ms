@@ -1,6 +1,6 @@
-import { Bias, Document, TextRange } from "../../model/document";
-import { OutlineItem } from "../../model/outline";
-import { ProjectSymbol } from "../../model/projectSymbols";
+import { Bias, Document, TextRange } from "../../model/core/document";
+import { OutlineItem } from "../../model/assist/outline";
+import { ProjectSymbol } from "../../model/assist/projectSymbols";
 import { present, quoted } from "../protocol/json";
 import { Position, rangeOf } from "../protocol/position";
 import { sameFile } from "../protocol/uri";

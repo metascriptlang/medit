@@ -1,5 +1,5 @@
-import { Bias, Document, TextRange } from "../../model/document";
-import { wordAround } from "../../model/completion";
+import { Bias, Document, TextRange } from "../../model/core/document";
+import { wordAround } from "../../model/core/motion";
 import { present, quoted, withField } from "../protocol/json";
 import { rangeOf } from "../protocol/position";
 import { EditsDone, Requests, positionParams, spanIn } from "../requests";
@@ -37,7 +37,7 @@ export function rename(r: Requests, doc: Document, offset: int32, name: string, 
 }
 
 when (testBuild) {
-	import { Edit } from "../../model/document";
+	import { Edit } from "../../model/core/document";
 	import { Away } from "../workspaceEdit";
 	import { reply, serving } from "../testing";
 

@@ -1,5 +1,7 @@
-import { Bias, Document, Edit, TextRange } from "../../model/document";
-import { Completion, snippetText, wordAround } from "../../model/completion";
+import { Bias, Document, Edit, TextRange } from "../../model/core/document";
+import { Completion } from "../../model/assist/completion";
+import { snippetText } from "../../model/assist/snippet";
+import { wordAround } from "../../model/core/motion";
 import { present, quoted, tagged, withField } from "../protocol/json";
 import { documentationOf } from "../protocol/markup";
 import { rangeOf } from "../protocol/position";

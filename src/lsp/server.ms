@@ -1,4 +1,4 @@
-import { Bias, Document, Edit } from "../model/document";
+import { Bias, Document, Edit } from "../model/core/document";
 import { Client, NotificationHandler, Reply, failed } from "./protocol/client";
 import { CLIENT_CAPABILITIES } from "./protocol/capabilities";
 import { quoted } from "./protocol/json";

@@ -1,5 +1,5 @@
-import { Document, TextRange } from "../../model/document";
-import { Seek } from "../../model/references";
+import { Document, TextRange } from "../../model/core/document";
+import { Seek } from "../../model/assist/references";
 import { present, withField } from "../protocol/json";
 import { Range, rangeOf } from "../protocol/position";
 import { Requests, heldSpan, positionParams } from "../requests";

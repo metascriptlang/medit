@@ -1,5 +1,5 @@
-import { Document, Edit } from "../model/document";
-import { refined } from "../model/patch";
+import { Document, Edit } from "../model/core/document";
+import { refined } from "../model/editing/patch";
 import { Range, offsetOf, rangeOf } from "./protocol/position";
 import { present } from "./protocol/json";
 import { EditsDone, Opened, Requests, Seen, textEdits } from "./requests";

@@ -1,5 +1,5 @@
-import { Document } from "../model/document";
-import { FileProblems } from "../model/problems";
+import { Document } from "../model/core/document";
+import { FileProblems } from "../model/assist/problems";
 import { Server } from "./server";
 import { Away } from "./workspaceEdit";
 import { problemsOf } from "./features/diagnostics";
@@ -108,8 +108,8 @@ export class Connection {
 
 when (testBuild) {
 	import { framed } from "./protocol/rpc";
-	import { Edit, TextRange } from "../model/document";
-	import { Place, Seek } from "../model/references";
+	import { Edit, TextRange } from "../model/core/document";
+	import { Place, Seek } from "../model/assist/references";
 	import { editsIn } from "./workspaceEdit";
 
 	class Pipe {

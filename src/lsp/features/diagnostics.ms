@@ -1,5 +1,5 @@
-import { Bias, Document } from "../../model/document";
-import { Diagnostic, Problem, Severity } from "../../model/diagnostics";
+import { Bias, Document } from "../../model/core/document";
+import { Diagnostic, Problem, Severity } from "../../model/assist/diagnostics";
 import { tagged } from "../protocol/json";
 import { rangeOf } from "../protocol/position";
 import { sameFile } from "../protocol/uri";

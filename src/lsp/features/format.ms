@@ -1,4 +1,4 @@
-import { Document, Edit, TextRange } from "../../model/document";
+import { Document, Edit, TextRange } from "../../model/core/document";
 import { TAB_SIZE } from "../../text/clusters";
 import { present, withField } from "../protocol/json";
 import { Range, positionOf } from "../protocol/position";

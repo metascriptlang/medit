@@ -1,13 +1,13 @@
-import { Document, Edit, TextRange } from "../model/document";
-import { Diagnostic, Diagnostics, Problem } from "../model/diagnostics";
-import { Completion } from "../model/completion";
-import { SignatureAsk, SignatureHelp } from "../model/signatures";
-import { Occurrence } from "../model/occurrences";
-import { Place, Seek } from "../model/references";
-import { ProjectSymbol } from "../model/projectSymbols";
-import { OutlineItem } from "../model/outline";
-import { CodeAction } from "../model/actions";
-import { Inlay } from "../model/inlays";
+import { Document, Edit, TextRange } from "../model/core/document";
+import { Diagnostic, Diagnostics, Problem } from "../model/assist/diagnostics";
+import { Completion } from "../model/assist/completion";
+import { SignatureAsk, SignatureHelp } from "../model/assist/signatures";
+import { Occurrence } from "../model/assist/occurrences";
+import { Place, Seek } from "../model/assist/references";
+import { ProjectSymbol } from "../model/assist/projectSymbols";
+import { OutlineItem } from "../model/assist/outline";
+import { CodeAction } from "../model/assist/actions";
+import { Inlay } from "../model/assist/inlays";
 import { Server } from "./server";
 import { applyAction, codeActions } from "./features/codeActions";
 import { completion, resolve } from "./features/completion";
@@ -204,7 +204,7 @@ export class Session {
 }
 
 when (testBuild) {
-	import { Severity } from "../model/diagnostics";
+	import { Severity } from "../model/assist/diagnostics";
 	import { initialized, reply, started } from "./testing";
 
 	function sessionOn(server: Server, text: string): Session {
