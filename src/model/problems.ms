@@ -1,4 +1,5 @@
 import { Problem, Severity, Tally } from "./diagnostics";
+import { Groups } from "./groupedRows";
 
 export struct FileProblems {
 	uri: string;
@@ -6,15 +7,8 @@ export struct FileProblems {
 }
 
 export struct ProblemList {
-	files: FileProblems[];
-	count: int32;
+	groups: Groups<Problem>;
 	tally: Tally;
-}
-
-export struct Located {
-	uri: string;
-	problem: Problem;
-	row: int32;
 }
 
 struct Ranked {
@@ -44,41 +38,10 @@ export function problemList(found: FileProblems[], name: (uri: string) => string
 		ranked.push({ file: { uri: f.uri, problems }, name: name(f.uri) });
 	}
 	ranked.sort((a: Ranked, b: Ranked): number => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
-	return { files: ranked.map((r: Ranked): FileProblems => r.file), count: errors + warnings, tally: { errors, warnings } };
-}
-
-export function rowCount(list: ProblemList): int32 {
-	return (list.files.length as int32) + list.count;
-}
-
-export function located(list: ProblemList, k: int32): Located {
-	let row = 0;
-	let left = k;
-	for (const f of list.files) {
-		const n = f.problems.length as int32;
-		if (left >= 0 && left < n) { return { uri: f.uri, problem: f.problems[left], row: row + 1 + left }; }
-		left -= n;
-		row += 1 + n;
-	}
-	throw new Error(`problems: no problem ${k} among ${list.count}`);
-}
-
-export function problemOfRow(list: ProblemList, row: int32): int32 {
-	let first = 0;
-	let at = 0;
-	for (const f of list.files) {
-		const n = f.problems.length as int32;
-		if (row >= at && row <= at + n) { return first + Math.max(0, row - at - 1); }
-		at += 1 + n;
-		first += n;
-	}
-	return -1;
-}
-
-export function stepped(list: ProblemList, k: int32, forward: boolean): int32 {
-	if (list.count == 0) { return -1; }
-	if (k < 0) { return forward ? 0 : list.count - 1; }
-	return (k + (forward ? 1 : list.count - 1)) % list.count;
+	return {
+		groups: new Groups<Problem>(ranked.map((r: Ranked): string => r.file.uri), ranked.map((r: Ranked): Problem[] => r.file.problems)),
+		tally: { errors, warnings },
+	};
 }
 
 export function firstLine(message: string): string {
@@ -98,10 +61,11 @@ test "files follow their names and each file lists its problems by place" {
 		{ uri: "c.ms", problems: [problem(9, 2, Severity.Warning, "late"), problem(9, 1, Severity.Error, "e2"), problem(1, 0, Severity.Error, "e1")] },
 		{ uri: "b.ms", problems: [problem(0, 0, Severity.Error, "b")] },
 	], plain);
-	assert list.files.length == 3 && list.files[0].uri == "a.ms" && list.files[1].uri == "b.ms" && list.files[2].uri == "c.ms";
-	const c = list.files[2].problems;
+	const g = list.groups;
+	assert g.keys.length == 3 && g.keys[0] == "a.ms" && g.keys[1] == "b.ms" && g.keys[2] == "c.ms";
+	const c = g.items[2];
 	assert c[0].message == "e1" && c[1].message == "e2" && c[2].message == "late";
-	assert list.count == 5 && list.tally.errors == 3 && list.tally.warnings == 2;
+	assert g.count == 5 && list.tally.errors == 3 && list.tally.warnings == 2;
 }
 
 test "information and hints stay out, and a file left with none is dropped" {
@@ -110,8 +74,8 @@ test "information and hints stay out, and a file left with none is dropped" {
 		{ uri: "b.ms", problems: [problem(0, 0, Severity.Hint, "h"), problem(2, 0, Severity.Warning, "w")] },
 		{ uri: "c.ms", problems: [] },
 	], plain);
-	assert list.files.length == 1 && list.files[0].problems.length == 1 && list.count == 1;
-	assert problemList([], plain).count == 0;
+	assert list.groups.keys.length == 1 && list.groups.items[0].length == 1 && list.groups.count == 1;
+	assert problemList([], plain).groups.count == 0;
 }
 
 test "the order of files follows the names given, not the uris" {
@@ -119,23 +83,16 @@ test "the order of files follows the names given, not the uris" {
 		{ uri: "file:///z", problems: [problem(0, 0, Severity.Error, "z")] },
 		{ uri: "file:///y", problems: [problem(0, 0, Severity.Error, "y")] },
 	], (uri: string): string => uri == "file:///z" ? "a.ms" : "b.ms");
-	assert list.files[0].uri == "file:///z";
+	assert list.groups.keys[0] == "file:///z";
 }
 
-test "a problem sits on the row after its file's row, and a file's row picks its first problem" {
+test "the problems are grouped under their files, in the files' order" {
 	const list = problemList([
 		{ uri: "a", problems: [problem(0, 0, Severity.Error, "1"), problem(1, 0, Severity.Error, "2")] },
 		{ uri: "b", problems: [problem(0, 0, Severity.Warning, "3")] },
 	], plain);
-	assert rowCount(list) == 5;
-	assert located(list, 0).row == 1 && located(list, 1).row == 2 && located(list, 2).row == 4 && located(list, 2).uri == "b";
-	assert located(list, 1).problem.message == "2";
-	assert problemOfRow(list, 0) == 0 && problemOfRow(list, 2) == 1 && problemOfRow(list, 3) == 2 && problemOfRow(list, 4) == 2;
-	assert problemOfRow(list, 5) == -1;
-	assert stepped(list, 2, true) == 0 && stepped(list, 0, false) == 2 && stepped(list, -1, true) == 0 && stepped(list, -1, false) == 2;
-	let refused = false;
-	try { const _l = located(list, 3); } catch (e) { refused = true; }
-	assert refused;
+	const g = list.groups;
+	assert g.rowCount() == 5 && g.rowOf(2) == 4 && g.keyOf(2) == "b" && g.item(1).message == "2";
 }
 
 test "a message shows its first line" {

@@ -1,6 +1,8 @@
 import { Document } from "./document";
 import { Query, allMatches } from "./find";
 import { isTrail } from "../text/clusters";
+import { Groups } from "./groupedRows";
+import { MenuMove } from "./completer";
 
 export const MAX_RESULT_FILES: int32 = 5000;
 export const MAX_RESULT_HITS: int32 = 10000;
@@ -119,44 +121,20 @@ export function withOpenFiles(
 	return { ...merged, limitReached: merged.limitReached || found.limitReached };
 }
 
-export struct Located {
-	key: string;
-	hit: Hit;
-	row: int32;
+export function hitGroups(r: ProjectResults): Groups<Hit> {
+	return new Groups<Hit>(r.files.map((f: FileHits): string => f.key), r.files.map((f: FileHits): Hit[] => f.hits));
 }
 
-export function rowCount(r: ProjectResults): int32 {
-	return (r.files.length as int32) + r.matches;
+export function sameQuery(a: Query | null, b: Query): boolean {
+	if (a === null) { return false; }
+	const q = a as Query;
+	return q.text == b.text && q.caseSensitive == b.caseSensitive && q.wholeWord == b.wholeWord;
 }
 
-export function located(r: ProjectResults, k: int32): Located {
-	let row = 0;
-	let left = k;
-	for (const f of r.files) {
-		const n = f.hits.length as int32;
-		if (left >= 0 && left < n) { return { key: f.key, hit: f.hits[left], row: row + 1 + left }; }
-		left -= n;
-		row += 1 + n;
-	}
-	throw new Error(`projectSearch: no hit ${k} among ${r.matches}`);
-}
-
-export function hitOfRow(r: ProjectResults, row: int32): int32 {
-	let first = 0;
-	let at = 0;
-	for (const f of r.files) {
-		const n = f.hits.length as int32;
-		if (row >= at && row <= at + n) { return first + Math.max(0, row - at - 1); }
-		at += 1 + n;
-		first += n;
-	}
-	return -1;
-}
-
-export function stepped(r: ProjectResults, k: int32, forward: boolean): int32 {
-	if (r.matches == 0) { return -1; }
-	if (k < 0) { return forward ? 0 : r.matches - 1; }
-	return (k + (forward ? 1 : r.matches - 1)) % r.matches;
+// The hit a step opens: the selected one first, while it has not been opened going forward.
+export function steppedHit(groups: Groups<Hit>, k: int32, opened: boolean, forward: boolean): int32 {
+	if (!opened && forward) { return k; }
+	return groups.moved(k, forward ? MenuMove.Next : MenuMove.Previous);
 }
 
 function noOpen(key: string): Document | null { return null; }
@@ -243,18 +221,12 @@ test "the search stops at the match limit and at the file limit" {
 	assert !searchProject(["one"], noOpen, filesOf(exact), { text: "a", caseSensitive: true, wholeWord: false }).limitReached;
 }
 
-test "a hit sits on the row after its file's row, and a file's row picks its first hit" {
+test "the hits are grouped under their files, a group per file" {
 	const disk = new Map<string, string>();
 	disk.set("a", "x x");
 	disk.set("b", "x");
-	const r = searchProject(["a", "b"], noOpen, filesOf(disk), { text: "x", caseSensitive: true, wholeWord: false });
-	assert rowCount(r) == 5;
-	assert located(r, 0).row == 1 && located(r, 1).row == 2 && located(r, 2).row == 4 && located(r, 2).key == "b";
-	assert hitOfRow(r, 0) == 0 && hitOfRow(r, 2) == 1 && hitOfRow(r, 3) == 2 && hitOfRow(r, 4) == 2 && hitOfRow(r, 5) == -1;
-	assert stepped(r, 2, true) == 0 && stepped(r, 0, false) == 2 && stepped(r, -1, true) == 0 && stepped(r, -1, false) == 2;
-	let refused = false;
-	try { const _l = located(r, 3); } catch (e) { refused = true; }
-	assert refused;
+	const g = hitGroups(searchProject(["a", "b"], noOpen, filesOf(disk), { text: "x", caseSensitive: true, wholeWord: false }));
+	assert g.count == 3 && g.rowCount() == 5 && g.keyOf(2) == "b" && g.item(1).from == 2 && g.rowOf(2) == 4;
 }
 
 test "a file with a NUL byte near its start is taken as binary and skipped" {
@@ -263,4 +235,18 @@ test "a file with a NUL byte near its start is taken as binary and skipped" {
 	disk.set("src", "needle");
 	const r = searchProject(["img", "src"], noOpen, filesOf(disk), { text: "needle", caseSensitive: true, wholeWord: false });
 	assert r.files.length == 1 && r.files[0].key == "src";
+}
+
+test "a step opens the selected hit first, then moves, and wraps at either end" {
+	const hit: Hit = { line: 0, from: 0, to: 1, text: "a", textFrom: 0 };
+	const g = new Groups<Hit>(["a", "b"], [[hit, hit], [hit]]);
+	assert steppedHit(g, 0, false, true) == 0 && steppedHit(g, 0, true, true) == 1;
+	assert steppedHit(g, 2, true, true) == 0 && steppedHit(g, 0, false, false) == 2;
+}
+
+test "a query is the same only in its text and both toggles" {
+	const q: Query = { text: "cat", caseSensitive: false, wholeWord: false };
+	assert sameQuery(q, { text: "cat", caseSensitive: false, wholeWord: false });
+	assert !sameQuery(null, q) && !sameQuery(q, { text: "cat", caseSensitive: true, wholeWord: false });
+	assert !sameQuery(q, { text: "cats", caseSensitive: false, wholeWord: false });
 }
