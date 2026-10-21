@@ -52,19 +52,16 @@ function recordingWorkspace(calls: string[], searching: boolean): Workspace {
 
 export type Adder = (table: CommandTable) => void;
 
-export function runner(
-	adds: Adder[],
+export function recordingContext(
 	saved: string[] = [],
 	refusal: string | null = null,
 	scrolled: int32[] = [],
 	calls: string[] = [],
 	searching: boolean = false,
-): (e: Editor, name: string) => void {
-	const table: CommandTable = new Map<string, Command>();
-	for (const add of adds) { add(table); }
+): Context {
 	let clipboard = "";
 	let wrap = 0;
-	const cx: Context = {
+	return {
 		pageRows: (): int32 => 2,
 		wrapWidth: (): int32 => wrap,
 		toggleWrap: (): void => { wrap = wrap == 0 ? 8 : 0; },
@@ -107,6 +104,19 @@ export function runner(
 		folds: new Folds(null),
 		scrollRows: (rows: int32): void => { scrolled.push(rows); },
 	};
+}
+
+export function runner(
+	adds: Adder[],
+	saved: string[] = [],
+	refusal: string | null = null,
+	scrolled: int32[] = [],
+	calls: string[] = [],
+	searching: boolean = false,
+): (e: Editor, name: string) => void {
+	const table: CommandTable = new Map<string, Command>();
+	for (const add of adds) { add(table); }
+	const cx = recordingContext(saved, refusal, scrolled, calls, searching);
 	return (e: Editor, name: string): void => {
 		const command = table.get(name);
 		if (command === undefined) { throw new Error(`no command ${name}`); }
