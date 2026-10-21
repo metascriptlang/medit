@@ -322,3 +322,16 @@ test "mapping offsets through a replacement" {
 	assert mapOffset(5, insert, Bias.Left) == 8;
 	assert mapOffset(5, insert, Bias.Right) == 8;
 }
+
+test "an offset follows every edit since a version, and a version the log dropped maps to nothing" {
+	const d = new Document("abcdef");
+	const _a = d.splice({ from: 0, to: 0, text: "é" });
+	const _b = d.splice({ from: 4, to: 6, text: "" });
+	assert d.offsetSince(0, 1, Bias.Left) == 3;
+	assert d.offsetSince(0, 0, Bias.Left) == 0 && d.offsetSince(0, 0, Bias.Right) == 2;
+	assert d.offsetSince(0, 3, Bias.Right) == 4;
+	assert d.offsetSince(1, 6, Bias.Left) == 4;
+	assert d.offsetSince(d.version(), 3, Bias.Left) == 3;
+	for (let i = 0; i < LOG_SIZE; i++) { const _e = d.splice({ from: 0, to: 0, text: "x" }); }
+	assert d.offsetSince(0, 3, Bias.Left) === null;
+}
