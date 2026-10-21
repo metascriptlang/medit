@@ -1,4 +1,4 @@
-import { Document, Edit, Bias } from "../model/document";
+import { Bias, Document, Edit, TextRange } from "../model/document";
 import { Diagnostic, Problem, Severity } from "../model/diagnostics";
 import { Completion, snippetText, wordAround } from "../model/completion";
 import { Parameter, Signature, SignatureAsk, SignatureHelp } from "../model/signatures";
@@ -64,15 +64,10 @@ export struct Location {
 	range: Range;
 }
 
-export struct Span {
-	from: int32;
-	to: int32;
-}
-
 export struct Target {
 	uri: string;
 	range: Range;
-	here: Span | null;
+	here: TextRange | null;
 }
 
 struct TextDocumentId {
@@ -423,7 +418,7 @@ export class Server {
 		return -1;
 	}
 
-	private heldSpan(seen: Array<[Opened, int32]>, uri: string, range: Range): Span | null {
+	private heldSpan(seen: Array<[Opened, int32]>, uri: string, range: Range): TextRange | null {
 		const i = this.held(seen, uri);
 		return i < 0 ? null : this.span(seen[i][0].doc, seen[i][1], range);
 	}
@@ -520,7 +515,7 @@ export class Server {
 		return this.request(doc, method, this.at(doc, offset), done, (message: string): void => {});
 	}
 
-	private span(doc: Document, version: int32, range: Range, first: Bias = Bias.Right, last: Bias = Bias.Left): Span | null {
+	private span(doc: Document, version: int32, range: Range, first: Bias = Bias.Right, last: Bias = Bias.Left): TextRange | null {
 		const o = this.find(doc);
 		if (o === null) { return null; }
 		const sync = (o as Opened).sync;
@@ -536,7 +531,7 @@ export class Server {
 			const e = list.at(i);
 			const s = this.span(doc, version, rangeOf(e.getDynamicField("range")), Bias.Left, Bias.Right);
 			if (s === null) { return null; }
-			out.push({ from: (s as Span).from, to: (s as Span).to, text: e.getDynamicField("newText").asString().split("\r\n").join("\n") });
+			out.push({ from: (s as TextRange).from, to: (s as TextRange).to, text: e.getDynamicField("newText").asString().split("\r\n").join("\n") });
 		}
 		return refined(doc, out);
 	}
@@ -562,14 +557,14 @@ export class Server {
 			const r = this.span(doc, version, rangeOf(replace), Bias.Left, Bias.Right);
 			const i = this.span(doc, version, rangeOf(ranges.getDynamicField("insert")), Bias.Left, Bias.Right);
 			if (r === null || i === null) { return null; }
-			replaceFrom = (r as Span).from;
-			replaceTo = (r as Span).to;
-			insertTo = (i as Span).to;
+			replaceFrom = (r as TextRange).from;
+			replaceTo = (r as TextRange).to;
+			insertTo = (i as TextRange).to;
 		} else if (present(plain)) {
 			const r = this.span(doc, version, rangeOf(plain), Bias.Left, Bias.Right);
 			if (r === null) { return null; }
-			replaceFrom = (r as Span).from;
-			replaceTo = (r as Span).to;
+			replaceFrom = (r as TextRange).from;
+			replaceTo = (r as TextRange).to;
 		} else {
 			const [from, to] = wordAround(doc, here);
 			replaceFrom = from;
@@ -696,7 +691,7 @@ export class Server {
 					done(null);
 					return;
 				}
-				found.push({ from: (s as Span).from, to: (s as Span).to, write: h.getDynamicField("kind").asInt32(1) == WRITE_HIGHLIGHT });
+				found.push({ from: (s as TextRange).from, to: (s as TextRange).to, write: h.getDynamicField("kind").asInt32(1) == WRITE_HIGHLIGHT });
 			}
 			done(found);
 		}, (message: string): void => { done(null); });
@@ -704,12 +699,12 @@ export class Server {
 
 	// The edits that format the document, or the range of it, offsets as the document is when
 	// they arrive; `done` gets the server's message instead when it refuses.
-	format(doc: Document, range: Span | null, indent: string, done: (edits: Edit[] | null, error: string | null) => void): int32 {
+	format(doc: Document, range: TextRange | null, indent: string, done: (edits: Edit[] | null, error: string | null) => void): int32 {
 		const whole = range === null;
 		if (!this.provides(whole ? "documentFormattingProvider" : "documentRangeFormattingProvider")) { return -1; }
 		let params = `{"textDocument":{"uri":${quoted(this.uriOf(doc))}},"options":${formattingOptions(indent)}`;
 		if (range !== null) {
-			const r: Range = { start: doc.positionOf((range as Span).from), end: doc.positionOf((range as Span).to) };
+			const r: Range = { start: doc.positionOf((range as TextRange).from), end: doc.positionOf((range as TextRange).to) };
 			params += `,"range":${JSON.stringify<Range>(r)}`;
 		}
 		const method = whole ? "textDocument/formatting" : "textDocument/rangeFormatting";
@@ -724,7 +719,7 @@ export class Server {
 		return this.capabilities.getDynamicField("renameProvider").getDynamicField("prepareProvider").asBoolean(false);
 	}
 
-	prepareRename(doc: Document, offset: int32, done: (range: Span | null, error: string | null) => void): int32 {
+	prepareRename(doc: Document, offset: int32, done: (range: TextRange | null, error: string | null) => void): int32 {
 		if (!this.prepares()) { return -1; }
 		const asked = doc.version();
 		return this.request(doc, "textDocument/prepareRename", this.at(doc, offset), (result: JsonValue, version: int32): void => {
@@ -929,7 +924,7 @@ export class Server {
 		}, (message: string): void => { done(null); });
 	}
 
-	hover(doc: Document, offset: int32, done: (text: string, over: Span | null) => void): int32 {
+	hover(doc: Document, offset: int32, done: (text: string, over: TextRange | null) => void): int32 {
 		if (!this.provides("hoverProvider")) { return -1; }
 		return this.ask(doc, "textDocument/hover", offset, (result: JsonValue, version: int32): void => {
 			if (result.kind == JsonKind.Null) {
@@ -977,8 +972,8 @@ export class Server {
 						name: s.getDynamicField("name").asString(),
 						kind: s.getDynamicField("kind").asInt32(0),
 						depth,
-						from: (span as Span).from,
-						to: (span as Span).to,
+						from: (span as TextRange).from,
+						to: (span as TextRange).to,
 					});
 					const children = s.getDynamicField("children");
 					if (present(children) && !walk(children, depth + 1)) { return false; }
@@ -1225,7 +1220,7 @@ when (testBuild) {
 		const _e = d.splice({ from: 0, to: 0, text: "x" });
 		server.receive(reply(id, "[{\"range\":{\"start\":{\"line\":0,\"character\":1},\"end\":{\"line\":0,\"character\":3}},\"newText\":\" \"}]"));
 		assert got.length == 1 && got[0].from == 2 && got[0].to == 4 && error === null;
-		const part: Span = { from: 0, to: 2 };
+		const part: TextRange = { from: 0, to: 2 };
 		assert server.format(d, part, "\t", (edits: Edit[] | null, e: string | null): void => {}) == -1;
 		const fid = server.format(d, null, "  ", (edits: Edit[] | null, e: string | null): void => { error = e; });
 		assert wire.sent[wire.sent.length - 1].includes("\"tabSize\":2,\"insertSpaces\":true");
@@ -1250,9 +1245,9 @@ when (testBuild) {
 
 	test "a prepared rename gives the range, the word for the default behaviour, or nothing" {
 		const [server, wire, d] = completing("let abc = 1;\n");
-		let got: Span | null = null;
+		let got: TextRange | null = null;
 		let error: string | null = null;
-		const keep = (range: Span | null, e: string | null): void => {
+		const keep = (range: TextRange | null, e: string | null): void => {
 			got = range;
 			error = e;
 		};
@@ -1260,10 +1255,10 @@ when (testBuild) {
 		const id = server.prepareRename(d, 5, keep);
 		assert wire.sent[wire.sent.length - 1].includes("\"method\":\"textDocument/prepareRename\"");
 		server.receive(reply(id, "{\"range\":{\"start\":{\"line\":0,\"character\":4},\"end\":{\"line\":0,\"character\":7}},\"placeholder\":\"abc\"}"));
-		assert got !== null && (got as Span).from == 4 && (got as Span).to == 7;
+		assert got !== null && (got as TextRange).from == 4 && (got as TextRange).to == 7;
 		const did = server.prepareRename(d, 5, keep);
 		server.receive(reply(did, "{\"defaultBehavior\":true}"));
-		assert got !== null && (got as Span).from == 4 && (got as Span).to == 7;
+		assert got !== null && (got as TextRange).from == 4 && (got as TextRange).to == 7;
 		const nid = server.prepareRename(d, 3, keep);
 		server.receive(reply(nid, "null"));
 		assert got === null && error === null;
@@ -1311,7 +1306,7 @@ when (testBuild) {
 			+ "{\"uri\":\"file:///b.ms\",\"range\":{\"start\":{\"line\":2,\"character\":1},\"end\":{\"line\":2,\"character\":3}}}]"));
 		assert found !== null;
 		const f = found as Target[];
-		assert f.length == 2 && f[0].here !== null && (f[0].here as Span).from == 5 && f[1].here === null;
+		assert f.length == 2 && f[0].here !== null && (f[0].here as TextRange).from == 5 && f[1].here === null;
 		const nid = server.locate(d, 1, Seek.References, (t: Target[] | null): void => { found = t; });
 		server.receive(reply(nid, "null"));
 		assert found !== null && (found as Target[]).length == 0;
@@ -1333,7 +1328,7 @@ when (testBuild) {
 		server.receive(reply(id, "[{\"targetUri\":\"file:///a.ms\",\"targetRange\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":0,\"character\":8}},"
 			+ "\"targetSelectionRange\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":0,\"character\":2}}}]"));
 		const f = found as Target[];
-		assert f.length == 1 && f[0].here !== null && (f[0].here as Span).to == 2;
+		assert f.length == 1 && f[0].here !== null && (f[0].here as TextRange).to == 2;
 		const iid = server.locate(d, 1, Seek.Implementations, keep);
 		assert wire.sent[wire.sent.length - 1].includes("\"method\":\"textDocument/implementation\"");
 		server.receive(framed(`{"jsonrpc":"2.0","id":${iid},"error":{"code":-32603,"message":"no"}}`));

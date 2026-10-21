@@ -42,11 +42,10 @@ import { KeyPress, Outcome, completionKeymap, defaultKeymap, listKeymap, signatu
 import { Viewport, centered, dragScrollRows } from "../../../../view/viewport";
 import { VisualRow, cellIn, offsetIn, rowCells, rowIndexOf, rowsOf, shownCellIn, textOffsetIn } from "../../../../view/wrap";
 import { Syntax, covers } from "../../../../syntax/syntax";
-import { Bias, Document, Edit } from "../../../../model/core/document";
+import { Bias, Document, Edit, TextRange } from "../../../../model/document";
 import { Tone } from "../../../../view/tone";
 import { Diagnostic } from "../../../../model/assist/diagnostics";
 import { Session, refusalOf } from "../../../../lsp/session";
-import { Span } from "../../../../lsp/server";
 import { CARET, FONT_SIZE, MUTED, PANEL, SELECTION } from "../../../theme";
 import { caretPlace, goToHelp, statusLine } from "../../../../view/status";
 import { Box, Overlay } from "../../ui/overlay";
@@ -180,7 +179,7 @@ export function EditorPane(props: {
 	const [carded, setCarded] = createSignal<boolean>(false);
 	const [cardBox, setCardBox] = createSignal<Box>({ x: 0, y: 0, width: 0, height: 0, color: "" });
 	const cardRows: List<Row> = createList<Row>([]);
-	let cardOver: Span | null = null;
+	let cardOver: TextRange | null = null;
 	let hoverTimer: float64 = -1;
 	let hoverAsked = -1;
 	let hoverPoint = -1;
@@ -506,11 +505,11 @@ export function EditorPane(props: {
 		}
 		if (session === null) { return; }
 		const seq = hoverSeq;
-		hoverAsked = (session as Session).hover(offset, (text: string, over: Span | null): void => {
+		hoverAsked = (session as Session).hover(offset, (text: string, over: TextRange | null): void => {
 			if (seq != hoverSeq) { return; }
 			hoverAsked = -1;
 			if (over !== null) { cardOver = over; }
-			showCard(over === null ? offset : (over as Span).from, diagnostics, text);
+			showCard(over === null ? offset : (over as TextRange).from, diagnostics, text);
 		});
 	};
 
@@ -541,7 +540,7 @@ export function EditorPane(props: {
 		}
 		if (overCard(e) || overMenu(e)) { return; }
 		const at = offsetUnder(e);
-		if (cardOver !== null && at >= (cardOver as Span).from && at < (cardOver as Span).to) { return; }
+		if (cardOver !== null && at >= (cardOver as TextRange).from && at < (cardOver as TextRange).to) { return; }
 		if (at >= 0 && at == hoverPoint) { return; }
 		hideCard();
 		if (at < 0) { return; }

@@ -13,6 +13,11 @@ export struct Edit {
 	text: string;
 }
 
+export struct TextRange {
+	from: int32;
+	to: int32;
+}
+
 export struct Change {
 	from: int32;
 	removed: int32;

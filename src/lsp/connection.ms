@@ -106,9 +106,9 @@ export class Connection {
 
 when (testBuild) {
 	import { framed } from "./protocol/rpc";
-	import { Edit } from "../model/document";
+	import { Edit, TextRange } from "../model/document";
 	import { Place, Seek } from "../model/references";
-	import { Span, editsIn } from "./server";
+	import { editsIn } from "./server";
 
 	class Pipe {
 		sent: string[] = [];
@@ -168,8 +168,8 @@ when (testBuild) {
 		pipe.deliver(diagnose("file:///a.ms", "unused"));
 		assert session.diagnostics.count() == 1 && changes == 2;
 		let shown = "";
-		let over: Span | null = null;
-		const id = session.hover(4, (text: string, s: Span | null): void => {
+		let over: TextRange | null = null;
+		const id = session.hover(4, (text: string, s: TextRange | null): void => {
 			shown = text;
 			over = s;
 		});
@@ -177,7 +177,7 @@ when (testBuild) {
 		const _e = d.splice({ from: 0, to: 0, text: "  " });
 		pipe.deliver("{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"contents\":\"x: int32\",\"range\":" + at(0, 4, 5) + "}}");
 		assert shown == "x: int32";
-		assert over !== null && (over as Span).from == 6 && (over as Span).to == 7;
+		assert over !== null && (over as TextRange).from == 6 && (over as TextRange).to == 7;
 		pipe.over = true;
 		pipe.ready();
 		assert session.status() == "msc lsp exited" && connection.status() == "msc lsp exited" && session.diagnostics.count() == 0;
@@ -217,7 +217,7 @@ when (testBuild) {
 		assert b.diagnostics.count() == 0 && !b.ready() && a.ready();
 		pipe.deliver(diagnose("file:///b.ms", "late"));
 		assert b.diagnostics.count() == 0 && seenB == 2;
-		assert b.hover(0, (text: string, s: Span | null): void => {}) == -1;
+		assert b.hover(0, (text: string, s: TextRange | null): void => {}) == -1;
 		b.close();
 		assert pipe.count("textDocument/didClose") == 1;
 	}

@@ -1,14 +1,14 @@
-import { Document, Edit } from "../model/core/document";
-import { Diagnostic, Diagnostics, Problem } from "../model/assist/diagnostics";
-import { Completion } from "../model/assist/completion";
-import { SignatureAsk, SignatureHelp } from "../model/assist/signatures";
-import { Occurrence } from "../model/assist/occurrences";
-import { Place, Seek } from "../model/assist/references";
-import { ProjectSymbol } from "../model/assist/projectSymbols";
-import { OutlineItem } from "../model/assist/outline";
-import { CodeAction } from "../model/assist/actions";
-import { Inlay } from "../model/assist/inlays";
-import { Server, Span, Target } from "./server";
+import { Document, Edit, TextRange } from "../model/document";
+import { Diagnostic, Diagnostics, Problem } from "../model/diagnostics";
+import { Completion } from "../model/completion";
+import { SignatureAsk, SignatureHelp } from "../model/signatures";
+import { Occurrence } from "../model/occurrences";
+import { Place, Seek } from "../model/references";
+import { ProjectSymbol } from "../model/projectSymbols";
+import { OutlineItem } from "../model/outline";
+import { CodeAction } from "../model/actions";
+import { Inlay } from "../model/inlays";
+import { Server, Target } from "./server";
 import { sameFile } from "./protocol/uri";
 import { positionOf } from "./protocol/position";
 
@@ -104,7 +104,7 @@ export class Session {
 
 	saved(): void { this.server.saved(this.doc); }
 
-	hover(offset: int32, done: (text: string, over: Span | null) => void): int32 {
+	hover(offset: int32, done: (text: string, over: TextRange | null) => void): int32 {
 		return this.server.hover(this.doc, offset, done);
 	}
 
@@ -130,7 +130,7 @@ export class Session {
 	format(range: [int32, int32] | null, indent: string, done: (edits: Edit[] | null, error: string | null) => void): int32 {
 		if (range === null) { return this.server.format(this.doc, null, indent, done); }
 		const [from, to] = range as [int32, int32];
-		const span: Span = { from, to };
+		const span: TextRange = { from, to };
 		return this.server.format(this.doc, span, indent, done);
 	}
 
@@ -152,7 +152,7 @@ export class Session {
 				uri: t.uri,
 				line: t.range.start.line,
 				character: t.range.start.character,
-				here: t.here === null || !sameFile(t.uri, this.uri) ? null : [(t.here as Span).from, (t.here as Span).to],
+				here: t.here === null || !sameFile(t.uri, this.uri) ? null : [(t.here as TextRange).from, (t.here as TextRange).to],
 			})));
 		});
 	}
@@ -180,8 +180,8 @@ export class Session {
 	prepares(): boolean { return this.server.prepares(); }
 
 	prepareRename(offset: int32, done: (range: [int32, int32] | null, error: string | null) => void): int32 {
-		return this.server.prepareRename(this.doc, offset, (s: Span | null, error: string | null): void => {
-			done(s === null ? null : [(s as Span).from, (s as Span).to], error);
+		return this.server.prepareRename(this.doc, offset, (s: TextRange | null, error: string | null): void => {
+			done(s === null ? null : [(s as TextRange).from, (s as TextRange).to], error);
 		});
 	}
 
