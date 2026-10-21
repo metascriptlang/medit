@@ -18,7 +18,7 @@ function nameStart(path: string): int32 {
 export function quickOpenColumns(width: float64, cellWidth: float64, padding: float64): int32 {
 	if (cellWidth <= 0) { return MIN_COLUMNS; }
 	const room = Math.floor((width - 2 * padding) / cellWidth) as int32;
-	return Math.max(Math.min(MIN_COLUMNS, room), Math.min(MAX_COLUMNS, room));
+	return Math.max(0, Math.min(MAX_COLUMNS, room));
 }
 
 export function fileRow(path: string, positions: int32[], columns: int32): Row {
@@ -82,5 +82,11 @@ when (testBuild) {
 	test "the switcher lists recent files, at least as wide as the picker" {
 		const [rows, columns] = switcherRows(["a/b.ms", "c.ms", "d.ms"], 2);
 		assert rows.length == 2 && columns == 30 && textOf(rows[0]) == "b.ms a" + " ".repeat(24);
+	}
+
+	test "the quick open list is as wide as the window allows, up to its limit, and never negative" {
+		assert quickOpenColumns(1000, 10, 6) == 80;
+		assert quickOpenColumns(212, 10, 6) == 20;
+		assert quickOpenColumns(8, 10, 6) == 0;
 	}
 }
