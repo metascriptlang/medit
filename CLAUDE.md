@@ -53,6 +53,11 @@ usual.
   A server's positions name the document version they were computed on; `DocumentSync` keeps the last
   `KEPT_VERSIONS` texts sent and maps through the edits since, and drops a reply whose version
   it no longer holds.
+- Every `DISK_POLL_MS` the app compares each open file's change stamp (desktop `changeStamp`, web
+  the bridge's `POST /stamps`) with the one it read or saved. A file without unsaved edits
+  reloads as one undo step; one with unsaved edits is marked in conflict, and its next save warns
+  once before it overwrites; a deleted file stays open, unsaved. Polling costs a stat per open
+  tab; a file watcher replaces it once that shows up in a frame.
 - A rename or code action whose edit also reaches files that are not open opens them as tabs
   behind the active one and edits them there, unsaved, each with its own undo.
 - Find in project (ctrl+shift+f, `src/model/projectSearch.ms`) searches the project's files on the
