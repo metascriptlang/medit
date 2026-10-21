@@ -1,4 +1,4 @@
-import { Anchor, Bias, Document } from "../core/document";
+import { Anchor, Bias } from "../core/document";
 import { Editor } from "../core/editor";
 import { wordAround } from "../core/motion";
 import { primaryRange } from "../core/selection";
@@ -105,6 +105,7 @@ export class Occurrences {
 }
 
 when (testBuild) {
+	import { Document } from "../core/document";
 	import { single, span } from "../core/selection";
 
 	class Fake {

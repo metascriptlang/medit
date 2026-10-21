@@ -1,4 +1,4 @@
-import { Anchor, Bias, Document, Edit } from "../core/document";
+import { Anchor, Bias, Edit } from "../core/document";
 import { Editor } from "../core/editor";
 import { wordAround } from "../core/motion";
 import { acceptLater } from "../core/lateEdits";
@@ -133,6 +133,7 @@ export class Renamer {
 }
 
 when (testBuild) {
+	import { Document } from "../core/document";
 	import { single, span } from "../core/selection";
 
 	class Fake {
