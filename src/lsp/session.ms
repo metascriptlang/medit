@@ -202,3 +202,63 @@ export class Session {
 
 	cancel(id: int32): void { this.server.cancel(id); }
 }
+
+when (testBuild) {
+	import { Severity } from "../model/diagnostics";
+	import { initialized, reply, started } from "./testing";
+
+	function sessionOn(server: Server, text: string): Session {
+		return new Session(server, "msc lsp", new Document(text), "file:///a.ms", "metascript", (): string => "", (s: Session): void => {});
+	}
+
+	test "a refusal names the missing server, a server not ready yet, or what the ready server does not do" {
+		assert refusalOf(null, "does not find symbols") == "no language server for this file";
+		const [waiting, wire] = started();
+		waiting.initialize(null, 1, (e: string | null): void => {});
+		assert refusalOf(sessionOn(waiting, "a"), "does not find symbols") == "msc lsp is not ready";
+		const [server, sent] = initialized("{\"textDocumentSync\":2}");
+		const s = sessionOn(server, "a");
+		assert refusalOf(s, "does not find symbols") == "msc lsp does not find symbols";
+		s.close();
+		assert refusalOf(s, "does not find symbols") == "msc lsp is not ready";
+	}
+
+	test "problems give the diagnostics back as positions in the text now" {
+		const [server, wire] = initialized("{\"textDocumentSync\":2}");
+		const d = new Document("ab\ncd\n");
+		const s = new Session(server, "msc lsp", d, "file:///a.ms", "metascript", (): string => "", (x: Session): void => {});
+		s.seed([{
+			line: 1, character: 0, endLine: 1, endCharacter: 2, severity: Severity.Error,
+			message: "m", source: "s", unnecessary: false, raw: "{}",
+		}]);
+		const _e = d.splice({ from: 0, to: 0, text: "x\n" });
+		const p = s.problems();
+		assert p.length == 1 && p[0].line == 2 && p[0].character == 0 && p[0].endLine == 2 && p[0].endCharacter == 2;
+		s.ended();
+		assert s.problems().length == 0;
+	}
+
+	test "a format of a selection sends its range, and a prepared rename comes back as offsets" {
+		const [server, wire] = initialized("{\"textDocumentSync\":2,\"documentRangeFormattingProvider\":true,"
+			+ "\"renameProvider\":{\"prepareProvider\":true}}");
+		const s = sessionOn(server, "let abc = 1;\n");
+		const _f = s.format([4, 7], "\t", (edits: Edit[] | null, error: string | null): void => {});
+		assert wire.last().includes("\"range\":{\"start\":{\"line\":0,\"character\":4},\"end\":{\"line\":0,\"character\":7}}");
+		let got: [int32, int32] | null = null;
+		const id = s.prepareRename(5, (range: [int32, int32] | null, error: string | null): void => { got = range; });
+		server.receive(reply(id, "{\"start\":{\"line\":0,\"character\":4},\"end\":{\"line\":0,\"character\":7}}"));
+		assert got !== null && (got as [int32, int32])[0] == 4 && (got as [int32, int32])[1] == 7;
+		assert s.prepares();
+	}
+
+	test "signature triggers include the retrigger characters, and a closed session asks nothing" {
+		const [server, wire] = initialized("{\"textDocumentSync\":2,\"workspaceSymbolProvider\":true,"
+			+ "\"signatureHelpProvider\":{\"triggerCharacters\":[\"(\"],\"retriggerCharacters\":[\",\"]}}");
+		const s = sessionOn(server, "f(");
+		const triggers = s.signatureTriggers();
+		assert triggers.length == 2 && triggers[0] == "(" && triggers[1] == ",";
+		assert s.ready() && s.workspaceSymbols("f", (found: ProjectSymbol[] | null): void => {}) > 0;
+		s.close();
+		assert !s.ready() && s.workspaceSymbols("f", (found: ProjectSymbol[] | null): void => {}) == -1;
+	}
+}
