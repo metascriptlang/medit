@@ -106,6 +106,14 @@ test "a target line counts from one and clamps to the document's lines" {
 	assert d.targetLine({ line: 9, character: 0, relative: 0 }) == 2;
 }
 
+test "an empty document takes every target at its start, and the last line ends at the document end" {
+	assert offsetFor("", "1") == 0;
+	assert offsetFor("", "9:9") == 0;
+	assert offsetFor("", "-3") == 0;
+	assert offsetFor("ab\n", "2:5") == 3;
+	assert offsetFor("ab\nđ", "9:9") == 5;
+}
+
 test "a target offset steps whole characters along its line and stops at the line end" {
 	const d = new Document("x\nđệy\nz");
 	assert d.targetOffset({ line: 2, character: 0, relative: 0 }) == 2;
