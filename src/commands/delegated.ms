@@ -125,4 +125,47 @@ when (testBuild) {
 		runner([addDelegatedCommands, addTypingCommands, addHistoryCommands])(e, "save");
 		assert !e.isDirty();
 	}
+
+	function reached(names: string[], searching: boolean = false): string {
+		const calls: string[] = [];
+		const run = runner([addDelegatedCommands], [], null, [], calls, searching);
+		const e = editorAt("x", [0]);
+		for (const name of names) { run(e, name); }
+		return calls.join(", ");
+	}
+
+	test "tab commands reach the workspace with tabs counted from zero and the last tab as -1" {
+		assert reached(["activateTab1", "activateTab5", "activateTab9", "lastTab"]) == "activateTab 0, activateTab 4, activateTab 8, activateTab -1";
+		assert reached(["nextTab", "previousTab", "switchTabs", "switchTabsBack"]) == "stepTab yes, stepTab no, switchTabs no, switchTabs yes";
+		assert reached(["closeTab", "reopenClosedTab", "reloadFile", "quickOpen", "projectSearch", "projectSymbols", "projectDiagnostics"])
+			== "closeTab, reopenClosed, reloadFile, quickOpen, projectSearch, projectSymbols, projectDiagnostics";
+	}
+
+	test "each go-to command asks for its own kind of location" {
+		assert reached(["goToDefinition", "goToTypeDefinition", "goToImplementation", "goToDeclaration"])
+			== "goTo definitions, goTo type definitions, goTo implementations, goTo declarations";
+		assert reached(["nextDiagnostic", "prevDiagnostic", "goBack", "goForward"]) == "goToDiagnostic yes, goToDiagnostic no, navigate yes, navigate no";
+	}
+
+	test "find next and previous step the project search while it is open, else the find bar" {
+		assert reached(["findNext", "findPrev"]) == "stepSearch yes, findAgain no, stepSearch no, findAgain yes";
+		assert reached(["findNext", "findPrev"], true) == "stepSearch yes, stepSearch no";
+		assert reached(["find", "replace", "goToLine"]) == "findBar no, findBar yes, goToLine";
+	}
+
+	test "menu and list commands hand their move, confirmation and dismissal to the context" {
+		assert reached(["completionPrevious", "completionNext", "completionFirst", "completionLast"])
+			== "completionMenu previous, completionMenu next, completionMenu first, completionMenu last";
+		assert reached(["listPrevious", "listNext", "listFirst", "listLast", "confirmList", "hideList"])
+			== "moveList previous, moveList next, moveList first, moveList last, confirmList, hideList";
+		assert reached(["showCompletions", "confirmCompletion", "confirmCompletionReplace", "hideCompletions"])
+			== "showCompletions, confirmCompletion, confirmCompletion yes, hideCompletions";
+		assert reached(["showSignatureHelp", "signaturePrevious", "signatureNext", "hideSignatureHelp"])
+			== "showSignatureHelp, cycleSignature no, cycleSignature yes, hideSignatureHelp";
+	}
+
+	test "language commands reach the context once each" {
+		assert reached(["hover", "format", "formatSelections", "rename", "findReferences", "codeActions", "toggleInlayHints", "outline", "palette"])
+			== "hover, format no, format yes, rename, findReferences, codeActions, toggleInlayHints, outline, palette";
+	}
 }
