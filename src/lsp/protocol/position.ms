@@ -17,6 +17,14 @@ function unitsOf(lead: int32): int32 {
 	return lead < 0xF0 ? 1 : 2;
 }
 
+export function positionFrom(v: JsonValue): Position {
+	return { line: v.getDynamicField("line").asInt32(), character: v.getDynamicField("character").asInt32() };
+}
+
+export function rangeOf(v: JsonValue): Range {
+	return { start: positionFrom(v.getDynamicField("start")), end: positionFrom(v.getDynamicField("end")) };
+}
+
 export function utf16Length(bytes: string): int32 {
 	let units = 0;
 	for (let k = 0; k < bytes.byteLength; k++) { units += unitsOf(bytes.byteAt(k)); }
@@ -89,4 +97,13 @@ test "positions and offsets round-trip in a document, clamped at its ends" {
 	const r = d.snapshot();
 	assert positionIn(r, 10).character == 4 && offsetIn(r, p) == 10;
 	assert offsetIn(r, { line: 2, character: 0 }) == 12;
+}
+
+test "a range is read from its JSON, a missing field reading as zero" {
+	const parsed = JSON.parseValue("{\"start\":{\"line\":1,\"character\":2},\"end\":{\"line\":3}}");
+	assert parsed.ok;
+	if (parsed.ok) {
+		const r = rangeOf(parsed.value);
+		assert r.start.line == 1 && r.start.character == 2 && r.end.line == 3 && r.end.character == 0;
+	}
 }

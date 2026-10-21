@@ -8,7 +8,18 @@ import { ProjectSymbol } from "../model/projectSymbols";
 import { OutlineItem } from "../model/outline";
 import { CodeAction } from "../model/actions";
 import { Inlay } from "../model/inlays";
-import { Server, Target } from "./server";
+import { Server } from "./server";
+import { applyAction, codeActions } from "./features/codeActions";
+import { completion, resolve } from "./features/completion";
+import { diagnosticsOf, placed } from "./features/diagnostics";
+import { format } from "./features/format";
+import { documentHighlight } from "./features/highlights";
+import { hover } from "./features/hover";
+import { inlayHints } from "./features/inlays";
+import { Target, locate } from "./features/locate";
+import { prepareRename, prepares, rename } from "./features/rename";
+import { signatureHelp } from "./features/signatures";
+import { documentSymbols, workspaceSymbols } from "./features/symbols";
 import { sameFile } from "./protocol/uri";
 import { positionOf } from "./protocol/position";
 
@@ -57,14 +68,14 @@ export class Session {
 
 	diagnosed(params: JsonValue): boolean {
 		if (!this.open) { return false; }
-		const found = this.server.diagnosticsOf(this.doc, params);
+		const found = diagnosticsOf(this.server.requests, this.doc, params);
 		if (found === null) { return false; }
 		this.diagnostics.replace(this.doc, found as Diagnostic[]);
 		return true;
 	}
 
 	seed(problems: Problem[]): void {
-		const found = this.server.placed(this.doc, null, problems);
+		const found = placed(this.server.requests, this.doc, null, problems);
 		if (found !== null) { this.diagnostics.replace(this.doc, found as Diagnostic[]); }
 	}
 
@@ -105,21 +116,21 @@ export class Session {
 	saved(): void { this.server.saved(this.doc); }
 
 	hover(offset: int32, done: (text: string, over: TextRange | null) => void): int32 {
-		return this.server.hover(this.doc, offset, done);
+		return hover(this.server.requests, this.doc, offset, done);
 	}
 
 	completion(offset: int32, trigger: string | null, done: (items: Completion[], incomplete: boolean) => void): int32 {
-		return this.server.completion(this.doc, offset, trigger, done);
+		return completion(this.server.requests, this.doc, offset, trigger, done);
 	}
 
 	resolveCompletion(item: Completion, done: (resolved: Completion) => void): int32 {
-		return this.server.resolve(this.doc, item, done);
+		return resolve(this.server.requests, this.doc, item, done);
 	}
 
 	completionTriggers(): string[] { return this.server.triggers("completionProvider", "triggerCharacters"); }
 
 	signatureHelp(q: SignatureAsk, done: (help: SignatureHelp | null) => void): int32 {
-		return this.server.signatureHelp(this.doc, q, done);
+		return signatureHelp(this.server.requests, this.doc, q, done);
 	}
 
 	signatureTriggers(): string[] {
@@ -128,22 +139,22 @@ export class Session {
 	}
 
 	format(range: [int32, int32] | null, indent: string, done: (edits: Edit[] | null, error: string | null) => void): int32 {
-		if (range === null) { return this.server.format(this.doc, null, indent, done); }
+		if (range === null) { return format(this.server.requests, this.doc, null, indent, done); }
 		const [from, to] = range as [int32, int32];
 		const span: TextRange = { from, to };
-		return this.server.format(this.doc, span, indent, done);
+		return format(this.server.requests, this.doc, span, indent, done);
 	}
 
 	documentHighlight(offset: int32, done: (found: Occurrence[] | null) => void): int32 {
-		return this.server.documentHighlight(this.doc, offset, done);
+		return documentHighlight(this.server.requests, this.doc, offset, done);
 	}
 
 	workspaceSymbols(query: string, done: (found: ProjectSymbol[] | null) => void): int32 {
-		return this.open ? this.server.workspaceSymbols(query, done) : -1;
+		return this.open ? workspaceSymbols(this.server.requests, query, done) : -1;
 	}
 
 	locate(seek: Seek, offset: int32, done: (found: Place[] | null) => void): int32 {
-		return this.server.locate(this.doc, offset, seek, (found: Target[] | null): void => {
+		return locate(this.server.requests, this.doc, offset, seek, (found: Target[] | null): void => {
 			if (found === null) {
 				done(null);
 				return;
@@ -158,35 +169,35 @@ export class Session {
 	}
 
 	documentSymbols(done: (found: OutlineItem[] | null) => void): int32 {
-		return this.server.documentSymbols(this.doc, done);
+		return documentSymbols(this.server.requests, this.doc, done);
 	}
 
 	codeActions(from: int32, to: int32, done: (found: CodeAction[] | null) => void): int32 {
-		return this.server.codeActions(this.doc, from, to, this.diagnostics.within(this.doc, from, to), done);
+		return codeActions(this.server.requests, this.doc, from, to, this.diagnostics.within(this.doc, from, to), done);
 	}
 
 	applyAction(action: CodeAction, done: (edits: Edit[] | null, others: int32, error: string | null) => void): int32 {
-		return this.server.applyAction(this.doc, action, done);
+		return applyAction(this.server.requests, this.doc, action, done);
 	}
 
 	inlayHints(from: int32, to: int32, done: (found: Inlay[] | null) => void): int32 {
-		return this.server.inlayHints(this.doc, from, to, done);
+		return inlayHints(this.server.requests, this.doc, from, to, done);
 	}
 
 	// Who applies the edits to this document that the server asks for on its own, or that an
 	// answer to another open document's request carries.
 	applying(handler: (edits: Edit[], others: int32) => string | null): void { this.editing = handler; }
 
-	prepares(): boolean { return this.server.prepares(); }
+	prepares(): boolean { return prepares(this.server.requests); }
 
 	prepareRename(offset: int32, done: (range: [int32, int32] | null, error: string | null) => void): int32 {
-		return this.server.prepareRename(this.doc, offset, (s: TextRange | null, error: string | null): void => {
+		return prepareRename(this.server.requests, this.doc, offset, (s: TextRange | null, error: string | null): void => {
 			done(s === null ? null : [(s as TextRange).from, (s as TextRange).to], error);
 		});
 	}
 
 	rename(offset: int32, name: string, done: (edits: Edit[] | null, others: int32, error: string | null) => void): int32 {
-		return this.server.rename(this.doc, offset, name, done);
+		return rename(this.server.requests, this.doc, offset, name, done);
 	}
 
 	cancel(id: int32): void { this.server.cancel(id); }

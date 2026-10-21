@@ -1,6 +1,8 @@
-import { Document } from "../model/core/document";
-import { FileProblems } from "../model/assist/problems";
-import { Away, Server, problemsOf } from "./server";
+import { Document } from "../model/document";
+import { FileProblems } from "../model/problems";
+import { Server } from "./server";
+import { Away } from "./workspaceEdit";
+import { problemsOf } from "./features/diagnostics";
 import { Link, Session } from "./session";
 import { sameFile } from "./protocol/uri";
 
@@ -108,7 +110,7 @@ when (testBuild) {
 	import { framed } from "./protocol/rpc";
 	import { Edit, TextRange } from "../model/document";
 	import { Place, Seek } from "../model/references";
-	import { editsIn } from "./server";
+	import { editsIn } from "./workspaceEdit";
 
 	class Pipe {
 		sent: string[] = [];

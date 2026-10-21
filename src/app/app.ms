@@ -34,7 +34,7 @@ import { TabEntry, TabHit } from "../view/tabStrip";
 import { Syntax, covers } from "../syntax/syntax";
 import { Link, Session, refusalOf } from "../lsp/session";
 import { Connection } from "../lsp/connection";
-import { Away, editsIn } from "../lsp/server";
+import { Away, editsIn } from "../lsp/workspaceEdit";
 import { acceptLater } from "../model/completion";
 import { OnDisk, onDisk, reloaded } from "../model/reload";
 import { offsetOf } from "../lsp/protocol/position";
