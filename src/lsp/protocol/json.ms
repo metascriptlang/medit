@@ -27,6 +27,12 @@ when (testBuild) {
 		assert quoted("") == "\"\"";
 	}
 
+	test "a quoted string keeps non-ASCII text, escapes control characters and parses back to itself" {
+		const text = "é😀\t\r\u0001/";
+		assert quoted(text) == "\"é😀\\t\\r\\u0001/\"";
+		assert parsed(quoted(text)).asString() == text;
+	}
+
 	test "a field is present unless it is null or missing" {
 		const v = parsed("{\"a\":0,\"b\":null,\"c\":false}");
 		assert present(v.getDynamicField("a")) && present(v.getDynamicField("c"));
