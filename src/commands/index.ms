@@ -3,7 +3,6 @@ import { Editor, mapThrough } from "../model/core/editor";
 import {
 	columnOf,
 	indentEnd,
-	isWordByte,
 	nextCluster,
 	offsetAtColumn,
 	prevCluster,
@@ -12,6 +11,7 @@ import {
 	subwordRight,
 	wordAt,
 	wordLeft,
+	wordAround,
 	wordRight,
 } from "../model/core/motion";
 import { Sel, Selections, cursorAt, primaryRange, sameSelections, single, span } from "../model/core/selection";
@@ -869,14 +869,6 @@ function toggleBlockComments(e: Editor, cx: Context): void {
 	e.end();
 }
 
-function wordAround(doc: Document, at: int32): Sel {
-	let from = at;
-	while (from > 0 && isWordByte(doc.byteAt(from - 1))) { from -= 1; }
-	let to = at;
-	while (to < doc.length() && isWordByte(doc.byteAt(to))) { to += 1; }
-	return span(from, to);
-}
-
 function replaceTargets(e: Editor, targets: Sel[], texts: string[], primary: int32): void {
 	const edits: Edit[] = [];
 	const edited: int32[] = [];
@@ -912,7 +904,8 @@ function convertCase(e: Editor, convert: (text: string) => string): void {
 	const texts: string[] = [];
 	let changed = false;
 	for (const s of e.selections.ranges) {
-		const target = s.isEmpty() ? wordAround(e.doc, s.head) : s;
+		const [from, to] = wordAround(e.doc, s.head);
+		const target = s.isEmpty() ? span(from, to) : s;
 		const old = e.doc.slice(target.start(), target.end());
 		const text = convert(old);
 		changed = changed || text != old;

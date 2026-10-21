@@ -1,6 +1,6 @@
 import { Anchor, Bias, Document } from "../core/document";
 import { Editor } from "../core/editor";
-import { wordAround } from "./completion";
+import { wordAround } from "../core/motion";
 import { primaryRange } from "../core/selection";
 
 export const OCCURRENCE_DELAY_MS: int32 = 75;

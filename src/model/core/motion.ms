@@ -135,6 +135,14 @@ export function wordAt(this doc: Document, offset: int32): [int32, int32] {
 	return [doc.skipLeft(probe, run), doc.skipRight(probe + 1, run)];
 }
 
+export function wordAround(this doc: Document, offset: int32): [int32, int32] {
+	let from = offset;
+	while (from > 0 && isWordByte(doc.byteAt(from - 1))) { from -= 1; }
+	let to = offset;
+	while (to < doc.length() && isWordByte(doc.byteAt(to))) { to += 1; }
+	return [from, to];
+}
+
 export function columnOf(this doc: Document, offset: int32): int32 {
 	return doc.cellsBetween(doc.lineStart(doc.lineOf(offset)), offset, 0);
 }
@@ -243,7 +251,7 @@ test "a subword never splits a multi-byte character" {
 	assert d.subwordLeft(7) == 0;
 }
 
-test "the word at an offset" {
+test "the word at an offset, and the word bytes around an offset" {
 	const d = new Document("foo.bar baz");
 	const w = d.wordAt(5);
 	assert w[0] == 4;
@@ -253,6 +261,10 @@ test "the word at an offset" {
 	assert end[1] == 11;
 	const none = new Document("a\n\nb").wordAt(2);
 	assert none[0] == 2 && none[1] == 2;
+	const around = new Document("console.lo x").wordAround(9);
+	assert around[0] == 8 && around[1] == 10;
+	const dot = new Document("a.b").wordAround(1);
+	assert dot[0] == 0 && dot[1] == 1;
 }
 
 test "columns count display cells, a wide cluster two, and clamp at the line end" {

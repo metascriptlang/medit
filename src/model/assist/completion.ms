@@ -2,7 +2,7 @@ import { Bias, Document, Edit } from "../core/document";
 import { Editor } from "../core/editor";
 import { edited, overlaps } from "../core/lateEdits";
 import { Sel, cursorAt, end, primaryRange, start } from "../core/selection";
-import { indentEnd, isWordByte } from "../core/motion";
+import { indentEnd, isWordByte, wordAround } from "../core/motion";
 import { FuzzyMatch, charsOf, fuzzyMatch, isDigit, isLower, isUpper, lowered } from "../../text/fuzzy";
 
 const KIND_KEYWORD: int32 = 14;
@@ -156,14 +156,6 @@ export function queryAt(doc: Document, offset: int32): string | null {
 	let from = offset;
 	while (from > 0 && isWordByte(doc.byteAt(from - 1))) { from -= 1; }
 	return from < offset ? doc.slice(from, offset) : null;
-}
-
-export function wordAround(doc: Document, offset: int32): [int32, int32] {
-	let from = offset;
-	while (from > 0 && isWordByte(doc.byteAt(from - 1))) { from -= 1; }
-	let to = offset;
-	while (to < doc.length() && isWordByte(doc.byteAt(to))) { to += 1; }
-	return [from, to];
 }
 
 export function bufferWords(doc: Document, offset: int32): Completion[] {
@@ -370,8 +362,6 @@ when (testBuild) {
 		assert queryAt(d, 10) == "lo";
 		assert queryAt(d, 8) === null;
 		assert queryAt(d, 12) == "x";
-		const [from, to] = wordAround(d, 9);
-		assert from == 8 && to == 10;
 	}
 
 	test "a snippet loses its tab stops and keeps placeholder and first choice text" {

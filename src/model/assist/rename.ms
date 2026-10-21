@@ -1,6 +1,6 @@
 import { Anchor, Bias, Document, Edit } from "../core/document";
 import { Editor } from "../core/editor";
-import { wordAround } from "./completion";
+import { wordAround } from "../core/motion";
 import { acceptLater } from "../core/lateEdits";
 import { primaryRange } from "../core/selection";
 
