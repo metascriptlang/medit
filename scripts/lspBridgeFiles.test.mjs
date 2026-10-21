@@ -4,12 +4,12 @@ import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { request } from "node:http";
-import { join } from "node:path";
+import { join, parse, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { documentBytes, fromThisMachine, hitsIn, needleOf, searched, underRoot } from "./lspBridgeFiles.mjs";
 
 const windows = process.platform === "win32";
-const scratch = realpathSync(mkdtempSync(join(tmpdir(), "medic-bridge-")));
+const scratch = realpathSync.native(mkdtempSync(join(tmpdir(), "medic-bridge-")));
 const root = join(scratch, "root");
 const outside = join(scratch, "outside");
 let bridge = null;
@@ -139,4 +139,16 @@ test("every route refuses a page served from another host", async () => {
 		req.end();
 	});
 	assert.equal(upgrade, 403);
+});
+
+test("a root at the top of a drive serves the files under it", () => {
+	const top = parse(root).root;
+	assert.equal(underRoot(top, relative(top, join(root, "sub", "a.txt"))), join(root, "sub", "a.txt"));
+});
+
+test("a path under the root is served by its spelling on disk whatever the case it is asked in", { skip: !windows }, () => {
+	const file = join(root, "sub", "a.txt");
+	const flipped = (file[0] === file[0].toLowerCase() ? file[0].toUpperCase() : file[0].toLowerCase()) + file.slice(1);
+	assert.equal(underRoot(root, flipped), file);
+	assert.equal(underRoot(root, "SUB/A.TXT"), file);
 });

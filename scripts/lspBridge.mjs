@@ -24,7 +24,7 @@ const dash = process.argv.indexOf("--");
 const options = dash >= 0 ? process.argv.slice(2, dash) : process.argv.slice(2);
 const trace = options.includes("--trace");
 const rootAt = options.indexOf("--root");
-const root = rootAt >= 0 ? realpathSync(resolve(options[rootAt + 1])) : null;
+const root = rootAt >= 0 ? realpathSync.native(resolve(options[rootAt + 1])) : null;
 const port = Number(options.find((o, i) => /^\d+$/.test(o) && (rootAt < 0 || i !== rootAt + 1)) ?? 8766);
 const command = dash >= 0 ? process.argv.slice(dash + 1) : ["msc", "lsp"];
 const TRACE_BYTES = 300;

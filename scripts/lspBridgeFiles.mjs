@@ -14,8 +14,8 @@ export function fromThisMachine(origin) {
 export function underRoot(root, relative) {
 	if (relative === null) return null;
 	try {
-		const path = realpathSync(resolve(root, relative));
-		return path.startsWith(root + sep) ? path : null;
+		const path = realpathSync.native(resolve(root, relative));
+		return path.startsWith(root.endsWith(sep) ? root : root + sep) ? path : null;
 	} catch {
 		return null;
 	}
