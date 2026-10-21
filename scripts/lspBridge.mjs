@@ -8,12 +8,13 @@
 // refuses a page served from another host, since a WebSocket is not held to the page's origin.
 // --trace prints the start of every chunk that passes, page to server as ">", back as "<".
 // --root starts the server in <dir> and lets the page list (GET /files: git's tracked and
-// untracked files, else a walk), read and save (GET/PUT /file?path=) the files under it, and
-// search them (GET /search?q=&case=1&word=1).
+// untracked files, else a walk), read and save (GET/PUT /file?path=) the files under it, stamp
+// them (POST /stamps: a JSON array of paths in, `{ stamps }` out, "" for a missing file) and search them
+// (GET /search?q=&case=1&word=1).
 import { createServer } from "node:http";
 import { createHash } from "node:crypto";
 import { execFileSync, spawn } from "node:child_process";
-import { readdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -284,11 +285,44 @@ function serveFile(req, res, url) {
 	});
 }
 
+function stampOf(path) {
+	if (path === null) return "";
+	try {
+		const s = statSync(path);
+		return `${s.size}:${s.mtimeMs}:${s.ctimeMs}`;
+	} catch {
+		return "";
+	}
+}
+
+function serveStamps(req, res) {
+	const cors = corsFor(req, res);
+	if (cors === null) return;
+	if (req.method === "OPTIONS") {
+		return answer(res, 204, { ...cors, "Access-Control-Allow-Methods": "POST", "Access-Control-Allow-Headers": "Content-Type" }, "");
+	}
+	if (root === null) return answer(res, 404, cors, "the bridge stamps no files: start it with --root <dir>\n");
+	if (req.method !== "POST") return answer(res, 405, cors, `no ${req.method} on stamps\n`);
+	const chunks = [];
+	req.on("data", (chunk) => chunks.push(chunk));
+	req.on("end", () => {
+		let paths;
+		try {
+			paths = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+		} catch (e) {
+			return answer(res, 400, cors, `stamps take a JSON array of paths: ${e.message}\n`);
+		}
+		if (!Array.isArray(paths)) return answer(res, 400, cors, "stamps take a JSON array of paths\n");
+		answer(res, 200, { ...cors, "Content-Type": "application/json; charset=utf-8" }, JSON.stringify({ stamps: paths.map((p) => stampOf(underRoot(p))) }));
+	});
+}
+
 const server = createServer((req, res) => {
 	const url = new URL(req.url, "http://127.0.0.1");
 	if (url.pathname === "/file") return serveFile(req, res, url);
 	if (url.pathname === "/files") return serveList(req, res);
 	if (url.pathname === "/search") return serveSearch(req, res, url);
+	if (url.pathname === "/stamps") return serveStamps(req, res);
 	answer(res, 426, {}, "medic lsp bridge: connect with a WebSocket\n");
 });
 server.on("upgrade", (req, socket) => {
