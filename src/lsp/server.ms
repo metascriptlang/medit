@@ -1,6 +1,7 @@
 import { Document, Edit, Bias } from "../model/core/document";
 import { Diagnostic, Problem, Severity } from "../model/assist/diagnostics";
-import { Completion, snippetText } from "../model/assist/completion";
+import { Completion } from "../model/assist/completion";
+import { snippetText } from "../model/assist/snippet";
 import { wordAround } from "../model/core/motion";
 import { Parameter, Signature, SignatureAsk, SignatureHelp } from "../model/assist/signatures";
 import { Occurrence } from "../model/assist/occurrences";
