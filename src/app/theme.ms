@@ -16,6 +16,7 @@ export const PANEL = "#181825";
 export const FIELD = "#313244";
 export const FADED_ALPHA = "b3";
 export const PADDING: float64 = 6;
+export const GAP: float64 = 4;
 export const FONT_SIZE: float64 = 14;
 
 export function colorOf(tone: Tone): string {
