@@ -63,9 +63,22 @@ export class Editor {
 	private lastGroup: string = "";
 	private steps: int32 = 0;
 	private savedStep: int32 = 0;
+	private watchers: Map<int32, () => void> = new Map<int32, () => void>();
+	private nextWatcher: int32 = 0;
 
 	constructor(doc: Document) {
 		this.doc = doc;
+	}
+
+	watch(handler: () => void): () => void {
+		const id = this.nextWatcher;
+		this.nextWatcher += 1;
+		this.watchers.set(id, handler);
+		return (): void => { this.watchers.delete(id); };
+	}
+
+	private changed(): void {
+		for (const w of this.watchers.values()) { w(); }
 	}
 
 	select(next: Selections): void {
@@ -82,7 +95,10 @@ export class Editor {
 		this.selections = kept;
 		this.oldest = oldest;
 		this.keepAutoclosed();
-		if (this.depth == 0) { this.movedFrom(was); }
+		if (this.depth == 0) {
+			this.movedFrom(was);
+			this.changed();
+		}
 	}
 
 	private movedFrom(was: Placed): void {
@@ -129,6 +145,7 @@ export class Editor {
 			this.selections = kept;
 			this.oldest = oldest;
 			this.keepAutoclosed();
+			this.changed();
 			return true;
 		}
 		return false;
@@ -198,6 +215,7 @@ export class Editor {
 		this.depth -= 1;
 		if (this.depth > 0) { return; }
 		this.movedFrom(this.placedAtBegin);
+		this.changed();
 		if (this.pending.length == 0) { return; }
 		const last = this.undos.length - 1;
 		if (this.group != "" && this.group == this.lastGroup && last >= 0 &&
@@ -275,9 +293,13 @@ export class Editor {
 	markSaved(): void {
 		this.savedStep = this.topStep();
 		this.lastGroup = "";
+		this.changed();
 	}
 
-	markUnsaved(): void { this.savedStep = -1; }
+	markUnsaved(): void {
+		this.savedStep = -1;
+		this.changed();
+	}
 
 	isDirty(): boolean { return this.topStep() != this.savedStep; }
 
@@ -301,6 +323,7 @@ export class Editor {
 		this.keepAutoclosed();
 		this.movedFrom(was);
 		this.lastGroup = "";
+		this.changed();
 		return true;
 	}
 }
@@ -481,6 +504,23 @@ test "selection undo walks back through moves and edits, follows the text and le
 	assert e.undoSelection();
 	e.select(single(1));
 	assert !e.redoSelection();
+}
+
+test "a watcher hears once per edit, move, undo and save, and stops when it lets go" {
+	const e = editorWith("ab", [0]);
+	let heard = 0;
+	const stop = e.watch((): void => { heard += 1; });
+	typed(e, "x");
+	assert heard == 1;
+	e.select(single(2));
+	assert heard == 2;
+	assert e.undo();
+	assert heard == 3;
+	e.markSaved();
+	assert heard == 4;
+	stop();
+	typed(e, "y");
+	assert heard == 4;
 }
 
 test "edits at several places shift by what came before" {
