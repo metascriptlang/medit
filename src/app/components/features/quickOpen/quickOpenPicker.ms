@@ -3,7 +3,8 @@ import { Style } from "../../../../../../neon/src/render/style";
 import { QuickOpen } from "../../../../model/quickOpen";
 import { FOREGROUND, MUTED } from "../../../theme";
 import { Row } from "../../content/lineRow";
-import { cellsOf, clipped, matchedSpans } from "../completion/completionMenu";
+import { cellsOf, clipped } from "../../../../view/cells";
+import { matchedSpans } from "../../content/rowSpans";
 
 const MIN_COLUMNS: int32 = 30;
 const MAX_COLUMNS: int32 = 80;
@@ -40,22 +41,15 @@ export function fileRow(path: string, positions: int32[], columns: int32): Row {
 	return { spans };
 }
 
-export function quickOpenRows(q: QuickOpen, top: int32, count: int32, columns: int32): Row[] {
-	const rows: Row[] = [];
-	const listed = q.rows();
-	const end = Math.min(listed.length as int32, top + count);
-	for (let k = top; k < end; k++) {
-		rows.push(fileRow(q.path(listed[k]), listed[k].positions, columns));
-	}
-	return rows;
+export function quickOpenRow(q: QuickOpen, k: int32, columns: int32): Row {
+	const listed = q.rows()[k];
+	return fileRow(q.path(listed), listed.positions, columns);
 }
 
-export function switcherRows(paths: string[], most: int32): [Row[], int32] {
+export function switcherColumns(paths: string[]): int32 {
 	let columns = MIN_COLUMNS;
 	for (const p of paths) { columns = Math.max(columns, Math.min(MAX_COLUMNS, cellsOf(p) + 1)); }
-	const rows: Row[] = [];
-	for (let i = 0; i < Math.min(most, paths.length as int32); i++) { rows.push(fileRow(paths[i], [], columns)); }
-	return [rows, columns];
+	return columns;
 }
 
 when (testBuild) {
@@ -79,9 +73,9 @@ when (testBuild) {
 		assert textOf(fileRow("averyveryverylongname.ms", [], 8)) == "averyve…";
 	}
 
-	test "the switcher lists recent files, at least as wide as the picker" {
-		const [rows, columns] = switcherRows(["a/b.ms", "c.ms", "d.ms"], 2);
-		assert rows.length == 2 && columns == 30 && textOf(rows[0]) == "b.ms a" + " ".repeat(24);
+	test "the switcher is as wide as its longest path, at least as wide as the picker" {
+		assert switcherColumns(["a/b.ms", "c.ms"]) == 30 && switcherColumns(["x".repeat(40)]) == 41;
+		assert switcherColumns(["x".repeat(100)]) == 80;
 	}
 
 	test "the quick open list is as wide as the window allows, up to its limit, and never negative" {

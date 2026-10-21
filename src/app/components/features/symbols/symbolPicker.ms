@@ -3,8 +3,9 @@ import { Style } from "../../../../../../neon/src/render/style";
 import { ProjectSymbol, ProjectSymbols, kindName } from "../../../../model/projectSymbols";
 import { MUTED, colorOf } from "../../../theme";
 import { Row } from "../../content/lineRow";
-import { cellsOf, clipped, matchedSpans } from "../completion/completionMenu";
-import { symbolTone } from "../outline/outlinePicker";
+import { cellsOf, clipped } from "../../../../view/cells";
+import { symbolTone } from "../../../../view/kinds";
+import { matchedSpans } from "../../content/rowSpans";
 
 export function symbolRow(s: ProjectSymbol, positions: int32[], path: string, columns: int32): Row {
 	const color = colorOf(symbolTone(s.kind));
@@ -23,15 +24,10 @@ export function symbolRow(s: ProjectSymbol, positions: int32[], path: string, co
 	return { spans };
 }
 
-export function symbolRows(symbols: ProjectSymbols, pathOf: (uri: string) => string, top: int32, count: int32, columns: int32): Row[] {
-	const rows: Row[] = [];
-	const listed = symbols.rows();
-	const end = Math.min(listed.length as int32, top + count);
-	for (let k = top; k < end; k++) {
-		const s = symbols.symbol(listed[k].index);
-		rows.push(symbolRow(s, listed[k].positions, pathOf(s.uri), columns));
-	}
-	return rows;
+export function projectSymbolRow(symbols: ProjectSymbols, pathOf: (uri: string) => string, k: int32, columns: int32): Row {
+	const listed = symbols.rows()[k];
+	const s = symbols.symbol(listed.index);
+	return symbolRow(s, listed.positions, pathOf(s.uri), columns);
 }
 
 when (testBuild) {

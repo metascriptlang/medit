@@ -5,7 +5,8 @@ import { Palette } from "../../../../model/palette";
 import { Keymap } from "../../../../input/keymap";
 import { FOREGROUND, MUTED } from "../../../theme";
 import { Row } from "../../content/lineRow";
-import { cellsOf, clipped, matchedSpans } from "../completion/completionMenu";
+import { cellsOf, clipped } from "../../../../view/cells";
+import { matchedSpans } from "../../content/rowSpans";
 
 const KEY_GAP: int32 = 2;
 const MIN_COLUMNS: int32 = 30;
@@ -38,23 +39,18 @@ export function paletteColumns(palette: Palette): int32 {
 	return Math.min(MAX_COLUMNS, Math.max(MIN_COLUMNS, titles + KEY_GAP + keys));
 }
 
-export function paletteRows(palette: Palette, top: int32, count: int32, columns: int32): Row[] {
-	const rows: Row[] = [];
-	const listed = palette.rows();
-	const end = Math.min(listed.length as int32, top + count);
+export function paletteRow(palette: Palette, k: int32, columns: int32): Row {
+	const listed = palette.rows()[k];
 	const base: Style = { color: FOREGROUND };
 	const matched: Style = { color: FOREGROUND, textDecorationLine: "underline", textDecorationColor: FOREGROUND };
-	for (let k = top; k < end; k++) {
-		const c = palette.command(listed[k].index);
-		const keyCells = cellsOf(c.key);
-		const title = clipped(c.title, columns - keyCells - KEY_GAP);
-		const spans: TextSpan[] = [];
-		matchedSpans(title, listed[k].positions, 0, base, matched, spans);
-		spans.push({ text: " ".repeat(columns - cellsOf(title) - keyCells), style: base });
-		if (keyCells > 0) { spans.push({ text: c.key, style: { color: MUTED } }); }
-		rows.push({ spans });
-	}
-	return rows;
+	const c = palette.command(listed.index);
+	const keyCells = cellsOf(c.key);
+	const title = clipped(c.title, columns - keyCells - KEY_GAP);
+	const spans: TextSpan[] = [];
+	const used = matchedSpans(title, listed.positions, 0, base, matched, spans);
+	spans.push({ text: " ".repeat(Math.max(0, columns - used - keyCells)), style: base });
+	if (keyCells > 0) { spans.push({ text: c.key, style: { color: MUTED } }); }
+	return { spans };
 }
 
 when (testBuild) {
@@ -71,7 +67,7 @@ when (testBuild) {
 		palette.open();
 		palette.search("toggle comments");
 		const columns = paletteColumns(palette);
-		const row = paletteRows(palette, 0, 1, columns)[0].spans;
+		const row = paletteRow(palette, 0, columns).spans;
 		assert row[0].text == "toggle comments" && row[0].style.textDecorationLine == "underline";
 		const key = row[row.length - 1];
 		assert key.text == "ctrl+/" && key.style.color == MUTED;
