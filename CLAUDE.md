@@ -73,7 +73,8 @@ usual.
 - Find in project (ctrl+shift+f, `src/model/workspace/projectSearch.ms`) searches the project's files on the
   UI thread, an open file's unsaved text in place of its disk text, up to `MAX_RESULT_HITS` matches
   in `MAX_RESULT_FILES` files. The web build has the bridge search the files on disk
-  (`GET /search`, the same matching repeated in node) and searches its open files itself.
+  (`GET /search`, the same matching repeated in node; both run `projectSearchCases.json`) and searches
+  its open files itself.
 - A save trims trailing whitespace and ends the file with one newline, in one undo step, unless an
   `.editorconfig` section says otherwise. The desktop reads every `.editorconfig` from the file's
   directory up to the drive; the web build reads those under the bridge's `--root` only.
@@ -115,6 +116,7 @@ Run from the repository root: fonts are loaded by relative path.
 
 ## Gate
 
-`sh scripts/gate.sh`: `msc test` on every file under `src/` that holds tests, the open bench at
-100 MB, then both builds above; a land runs it with `wt.sh land --gate 'sh scripts/gate.sh'`. WebGPU has no
+`sh scripts/gate.sh`: `msc test` on every file under `src/` that holds tests, the bridge's
+`node --test scripts/lspBridgeFiles.test.mjs` (under a second), the open bench at 100 MB, then both
+builds above; a land runs it with `wt.sh land --gate 'sh scripts/gate.sh'`. WebGPU has no
 adapter in headless Chrome on this machine, so it builds but renders only in a headed browser.
