@@ -9,10 +9,10 @@ import { ProjectSymbol } from "../model/projectSymbols";
 import { CodeAction } from "../model/actions";
 import { Inlay } from "../model/inlays";
 import { refined } from "../model/patch";
-import { Client, NotificationHandler, Reply, failed, quoted } from "./protocol/client";
+import { Client, NotificationHandler, Reply, failed } from "./protocol/client";
 import { DocumentSync, SyncKind } from "./sync";
 import { Position, Range, byteColumn, offsetOf, positionOf } from "./protocol/position";
-import { isKind } from "./protocol/json";
+import { present, quoted, tagged, withField } from "./protocol/json";
 import { sameFile } from "./protocol/uri";
 import { TAB_SIZE } from "../text/clusters";
 
@@ -120,7 +120,7 @@ function markedText(v: JsonValue): string {
 }
 
 export function hoverText(contents: JsonValue): string {
-	if (!isKind(contents, JsonKind.Array)) { return markedText(contents).trim(); }
+	if (contents.kind != JsonKind.Array) { return markedText(contents).trim(); }
 	const parts: string[] = [];
 	for (let i = 0; i < contents.length(); i++) {
 		const part = markedText(contents.at(i)).trim();
@@ -140,7 +140,7 @@ export function locationsOf(result: JsonValue): Location[] {
 		const uri = v.getDynamicField("uri").asString();
 		if (uri.byteLength > 0) { out.push({ uri, range: rangeOf(v.getDynamicField("range")) }); }
 	};
-	if (isKind(result, JsonKind.Array)) {
+	if (result.kind == JsonKind.Array) {
 		for (let i = 0; i < result.length(); i++) { one(result.at(i)); }
 	} else {
 		one(result);
@@ -155,8 +155,6 @@ const SNIPPET: int32 = 2;
 const INVOKED: int32 = 1;
 const TRIGGER_CHARACTER: int32 = 2;
 const PARAMETER_HINT: int32 = 2;
-
-function present(v: JsonValue): boolean { return !isKind(v, JsonKind.Null); }
 
 function soughtBy(seek: Seek): [string, string] {
 	return match (seek) {
@@ -181,17 +179,12 @@ function inDocumentOrder(found: OutlineItem[], flat: boolean): OutlineItem[] {
 	});
 }
 
-// A JSON object's text with one more field; `object` is the text of a non-empty object.
-function withField(object: string, name: string, value: string): string {
-	return object.byteSlice(0, (object.byteLength as int32) - 1) + `,${quoted(name)}:${value}}`;
-}
-
 // A parameter's label is either its text, found in the signature's label, or a UTF-16 range of it.
 function parameterOf(label: string, p: JsonValue): Parameter {
 	const l = p.getDynamicField("label");
 	const doc = p.getDynamicField("documentation");
 	const documentation = present(doc) ? documentationOf(doc) : "";
-	if (isKind(l, JsonKind.Array) && l.length() == 2) {
+	if (l.kind == JsonKind.Array && l.length() == 2) {
 		const a = l.at(0).asInt32(-1);
 		const b = l.at(1).asInt32(-1);
 		if (a < 0 || a >= b) { return { from: -1, to: -1, documentation }; }
@@ -220,7 +213,7 @@ function signatureOf(v: JsonValue, shared: JsonValue): Signature {
 }
 
 export function documentationOf(v: JsonValue): string {
-	if (isKind(v, JsonKind.String)) { return v.asString(); }
+	if (v.kind == JsonKind.String) { return v.asString(); }
 	const value = v.getDynamicField("value").asString();
 	return v.getDynamicField("kind").asString() == "plaintext" ? plainMarkdown(value) : value;
 }
@@ -240,17 +233,10 @@ export function plainMarkdown(text: string): string {
 }
 
 function labelOf(label: JsonValue): string {
-	if (!isKind(label, JsonKind.Array)) { return label.asString().split("\n").join(" "); }
+	if (label.kind != JsonKind.Array) { return label.asString().split("\n").join(" "); }
 	let text = "";
 	for (let i = 0; i < label.length(); i++) { text += label.at(i).getDynamicField("value").asString(); }
 	return text.split("\n").join(" ");
-}
-
-function tagged(tags: JsonValue, tag: int32): boolean {
-	for (let i = 0; i < tags.length(); i++) {
-		if (tags.at(i).asInt32() == tag) { return true; }
-	}
-	return false;
 }
 
 function severityOf(n: int32): Severity {
@@ -326,7 +312,7 @@ export class Server {
 
 	provides(capability: string): boolean {
 		const v = this.capabilities.getDynamicField(capability);
-		return !isKind(v, JsonKind.Null) && !(isKind(v, JsonKind.Bool) && !v.asBoolean());
+		return v.kind != JsonKind.Null && !(v.kind == JsonKind.Bool && !v.asBoolean());
 	}
 
 	triggers(provider: string, field: string): string[] {
@@ -465,7 +451,7 @@ export class Server {
 		if (o === null || !sameFile(params.getDynamicField("uri").asString(), (o as Opened).sync.uri)) { return null; }
 		const sync = (o as Opened).sync;
 		const v = params.getDynamicField("version");
-		const version: int32 | null = isKind(v, JsonKind.Null) ? null : v.asInt32();
+		const version: int32 | null = v.kind == JsonKind.Null ? null : v.asInt32();
 		if (version !== null && !sync.keeps(version as int32)) { return null; }
 		return this.placed(doc, version, problemsOf(params));
 	}
@@ -617,7 +603,7 @@ export class Server {
 				done([], false);
 				return;
 			}
-			const listed = isKind(result, JsonKind.Array);
+			const listed = result.kind == JsonKind.Array;
 			const list = listed ? result : result.getDynamicField("items");
 			let incomplete = !listed && result.getDynamicField("isIncomplete").asBoolean(false);
 			const defaults = listed ? jsonNull() : result.getDynamicField("itemDefaults");
@@ -830,7 +816,7 @@ export class Server {
 			for (let i = 0; i < result.length(); i++) {
 				const a = result.at(i);
 				if (present(a.getDynamicField("disabled"))) { continue; }
-				const command = isKind(a.getDynamicField("command"), JsonKind.String);
+				const command = a.getDynamicField("command").kind == JsonKind.String;
 				found.push({
 					title: a.getDynamicField("title").asString().split("\n").join(""),
 					kind: command ? "" : a.getDynamicField("kind").asString(),
@@ -850,7 +836,7 @@ export class Server {
 		if (!parsed.ok) { return -1; }
 		const a = parsed.value;
 		const resolvable = this.capabilities.getDynamicField("codeActionProvider").getDynamicField("resolveProvider").asBoolean(false);
-		const bare = isKind(a.getDynamicField("command"), JsonKind.String);
+		const bare = a.getDynamicField("command").kind == JsonKind.String;
 		const seen = this.versions(doc);
 		if (!bare && resolvable && present(a.getDynamicField("data")) && !present(a.getDynamicField("edit"))) {
 			return this.request(doc, "codeAction/resolve", action.raw, (result: JsonValue, version: int32): void => {
@@ -866,7 +852,7 @@ export class Server {
 			this.workspaceEdit(doc, seen, edit, done);
 			return 0;
 		}
-		const command = isKind(a.getDynamicField("command"), JsonKind.String) ? a : a.getDynamicField("command");
+		const command = a.getDynamicField("command").kind == JsonKind.String ? a : a.getDynamicField("command");
 		if (!present(command)) {
 			done([], 0, null);
 			return 0;

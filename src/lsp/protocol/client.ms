@@ -1,5 +1,6 @@
 import { jsonValueToStructE } from "std/serialize/json";
 import { Framer, framed } from "./rpc";
+import { quoted } from "./json";
 
 export const METHOD_NOT_FOUND: int32 = -32601;
 export const REQUEST_CANCELLED: int32 = -32800;
@@ -26,10 +27,6 @@ export function decoded<T>(v: JsonValue): Result<T, string> {
 	const value: T = jsonValueToStructE(v, null as T | null, errs, "");
 	if (errs.length > 0) { return Result.err(joinDecodeErrors(errs)); }
 	return Result.ok(value);
-}
-
-export function quoted(text: string): string {
-	return stringify(jsonString(text));
 }
 
 export class Client {
