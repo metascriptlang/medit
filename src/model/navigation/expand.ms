@@ -1,7 +1,7 @@
 import { Document } from "../core/document";
 import { Editor } from "../core/editor";
 import { isWordByte } from "../core/motion";
-import { Sel, Selections, cursorAt, sameSelections, span } from "../core/selection";
+import { Sel, Selections, sameSelections, span } from "../core/selection";
 import { Ancestor, SyntaxNode } from "./syntaxTree";
 
 const NEWLINE: int32 = "\n".code;
@@ -117,6 +117,7 @@ export class Expander {
 }
 
 when (testBuild) {
+	import { cursorAt } from "../core/selection";
 	import { editorAt } from "../testing";
 
 	function smallestAround(nodes: Span<SyntaxNode>, from: int32, to: int32): SyntaxNode | null {
