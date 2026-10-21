@@ -219,10 +219,10 @@ when (testBuild) {
 
 	test "rows group the problems under their file, and a scrolled top starts inside a file" {
 		const all = problemRows(listOf(), (uri: string): string => uri, 0, 10, 14);
-		assert all.length == 5 && textOf(all[0]).startsWith("a.ms  2") && textOf(all[1]).startsWith("  5:19 error");
+		assert all.length == 5 && textOf(all[0]).startsWith("a.ms  2") && textOf(all[1]).startsWith("  1:1 warning") && textOf(all[2]).startsWith("  5:19 error");
 		assert textOf(all[3]).startsWith("b.ms  1");
 		const tail = problemRows(listOf(), (uri: string): string => uri, 2, 2, 14);
-		assert tail.length == 2 && textOf(tail[0]).startsWith("  1:1 warning") && textOf(tail[1]).startsWith("b.ms");
+		assert tail.length == 2 && textOf(tail[0]).startsWith("  5:19 error") && textOf(tail[1]).startsWith("b.ms");
 	}
 
 	test "the note counts errors and warnings" {
