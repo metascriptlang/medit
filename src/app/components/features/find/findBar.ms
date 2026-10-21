@@ -6,8 +6,9 @@ import { createStyles, styleOf } from "../../../../../../neon/src/macros/ui/styl
 import { Show } from "../../../../../../neon/src/macros/ui/flow";
 import { Text, TextInputHandle, View } from "../../../../../../neon/src/components/primitives";
 import { TextSpan } from "../../../../../../neon/src/render/hostTypes";
-import { FOREGROUND, MUTED, PADDING, PANEL } from "../../../theme";
+import { MUTED, PADDING, PANEL } from "../../../theme";
 import { Field } from "../../ui/field";
+import { toggleSpan } from "../../content/rowSpans";
 import { Finder } from "./finder";
 
 const styles = createStyles({
@@ -24,13 +25,9 @@ const styles = createStyles({
 });
 
 function status(finder: Finder, moved: () => void): TextSpan[] {
-	const toggle = (label: string, on: boolean, flip: () => void): TextSpan => ({
-		text: label,
-		style: { color: on ? FOREGROUND : MUTED },
-		onPress: (e: NeonEvent): void => {
-			flip();
-			moved();
-		},
+	const toggle = (label: string, on: boolean, flip: () => void): TextSpan => toggleSpan(label, on, (): void => {
+		flip();
+		moved();
 	});
 	return [
 		{ text: `${finder.note()}   ` },
