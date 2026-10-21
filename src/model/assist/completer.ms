@@ -2,7 +2,8 @@ import { Anchor, Bias } from "../core/document";
 import { Editor } from "../core/editor";
 import { start } from "../core/selection";
 import { isWordByte } from "../core/motion";
-import { Choice, Completion, accept, acceptLater, bufferWords, queryAt, ranked } from "./completion";
+import { Choice, Completion, accept, bufferWords, queryAt, ranked } from "./completion";
+import { acceptLater } from "../core/lateEdits";
 import { charsOf } from "../../text/fuzzy";
 
 export enum MenuMove {

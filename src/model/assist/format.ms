@@ -1,6 +1,6 @@
 import { Document, Edit } from "../core/document";
 import { Editor } from "../core/editor";
-import { acceptLater, edited } from "./completion";
+import { acceptLater, edited } from "../core/lateEdits";
 import { end, start } from "../core/selection";
 
 export const FORMAT_TIMEOUT_MS: int32 = 5000;

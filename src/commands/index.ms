@@ -24,7 +24,7 @@ import { Expander } from "../model/navigation/expand";
 import { Folds, lineAfter, shownEnd, shownLine } from "../model/navigation/folds";
 import { BlockComment, DocComment } from "../model/core/language";
 import { Workspace, noWorkspace } from "../model/workspace/workspace";
-import { acceptLater } from "../model/assist/completion";
+import { acceptLater } from "../model/core/lateEdits";
 import { savedEdits } from "../model/assist/format";
 import {
 	WordCase,

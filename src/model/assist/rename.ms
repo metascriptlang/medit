@@ -1,6 +1,7 @@
 import { Anchor, Bias, Document, Edit } from "../core/document";
 import { Editor } from "../core/editor";
-import { acceptLater, wordAround } from "./completion";
+import { wordAround } from "./completion";
+import { acceptLater } from "../core/lateEdits";
 import { primaryRange } from "../core/selection";
 
 export interface RenameProvider {

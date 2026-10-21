@@ -22,7 +22,8 @@ import {
 	press,
 } from "../../../../commands/index";
 import { Completer, MenuMove, Provider } from "../../../../model/assist/completer";
-import { Completion, acceptLater, queryAt } from "../../../../model/assist/completion";
+import { Completion, queryAt } from "../../../../model/assist/completion";
+import { acceptLater } from "../../../../model/core/lateEdits";
 import { SignatureAsk, SignatureHelp, SignatureHelper, SignatureProvider } from "../../../../model/assist/signatures";
 import { Formatter } from "../../../../model/assist/format";
 import { Occurrence, Occurrences } from "../../../../model/assist/occurrences";

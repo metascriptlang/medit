@@ -1,6 +1,6 @@
 import { Editor } from "../core/editor";
 import { Document } from "../core/document";
-import { acceptLater } from "../assist/completion";
+import { acceptLater } from "../core/lateEdits";
 import { refined } from "./patch";
 import { single } from "../core/selection";
 

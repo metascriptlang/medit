@@ -1,5 +1,6 @@
 import { Bias, Document, Edit } from "../core/document";
-import { Editor, mapThrough } from "../core/editor";
+import { Editor } from "../core/editor";
+import { edited, overlaps } from "../core/lateEdits";
 import { Sel, cursorAt, end, primaryRange, start } from "../core/selection";
 import { indentEnd, isWordByte } from "../core/motion";
 import { FuzzyMatch, charsOf, fuzzyMatch, isDigit, isLower, isUpper, lowered } from "../../text/fuzzy";
@@ -246,13 +247,6 @@ export function snippetText(snippet: string): string {
 	return snippetPart(snippet, 0, false)[0];
 }
 
-export function edited(doc: Document, version: int32, e: Edit): Edit | null {
-	const from = doc.offsetSince(version, e.from, Bias.Left);
-	const to = doc.offsetSince(version, e.to, Bias.Right);
-	if (from === null || to === null) { return null; }
-	return { from: from as int32, to: Math.max(from as int32, to as int32), text: e.text };
-}
-
 // The range the completion replaces at `cursor`, offsets as the document is now. Unless
 // `replace` decides it, the word after the cursor is replaced when the label ends with it,
 // so completing inside a word does not leave its tail behind.
@@ -283,10 +277,6 @@ function indentedAt(e: Editor, text: string, at: int32): string {
 		lines[k] = body.byteLength == 0 && tabs == 0 ? "" : indent + e.indent.repeat(tabs) + body;
 	}
 	return lines.join("\n");
-}
-
-function overlaps(a: Edit, b: Edit): boolean {
-	return a.from < b.to && b.from < a.to || (a.from == a.to && a.from == b.from) || (b.from == b.to && b.from == a.from);
 }
 
 struct Placed {
@@ -350,36 +340,9 @@ export function accept(e: Editor, c: Completion, replace: boolean | null, group:
 	return skipped;
 }
 
-// Applies edits that arrive after the completion (a resolved item's extra edits) into its undo
-// step when nothing moved the cursors since, keeping the cursors where they are in the text.
-export function acceptLater(e: Editor, edits: Edit[], version: int32, group: string): int32 {
-	const doc = e.doc;
-	const now: Edit[] = [];
-	let skipped = 0;
-	for (const x of edits) {
-		const m = edited(doc, version, x);
-		const clear = m !== null && !now.some((o: Edit): boolean => overlaps(m as Edit, o));
-		if (clear) { now.push(m as Edit); } else { skipped += 1; }
-	}
-	if (now.length == 0) { return skipped; }
-	now.sort((a: Edit, b: Edit) => a.from - b.from);
-	e.begin();
-	e.groupAs(group);
-	const before = e.selections;
-	const applied = e.change(now);
-	e.select({
-		ranges: before.ranges.map((s: Sel): Sel => ({
-			anchor: mapThrough(s.anchor, applied, Bias.Right),
-			head: mapThrough(s.head, applied, Bias.Right),
-		})),
-		primary: before.primary,
-	});
-	e.end();
-	return skipped;
-}
-
 when (testBuild) {
 	import { single } from "../core/selection";
+	import { acceptLater } from "../core/lateEdits";
 
 	function item(label: string, sortText: string | null, kind: int32): Completion {
 		return {

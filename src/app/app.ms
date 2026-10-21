@@ -35,7 +35,7 @@ import { Syntax, covers } from "../syntax/syntax";
 import { Link, Session, refusalOf } from "../lsp/session";
 import { Connection } from "../lsp/connection";
 import { Away, editsIn } from "../lsp/server";
-import { acceptLater } from "../model/assist/completion";
+import { acceptLater } from "../model/core/lateEdits";
 import { OnDisk, onDisk, reloaded } from "../model/editing/reload";
 import { offsetOf } from "../lsp/position";
 import { BACKGROUND, MUTED, PADDING, PANEL, SELECTION } from "./theme";

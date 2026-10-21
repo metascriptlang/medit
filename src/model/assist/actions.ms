@@ -1,7 +1,7 @@
 import { Edit } from "../core/document";
 import { Editor } from "../core/editor";
 import { MenuMove } from "./completer";
-import { acceptLater } from "./completion";
+import { acceptLater } from "../core/lateEdits";
 import { end, primaryRange, start } from "../core/selection";
 
 // An action a language server offers for a range. `raw` is the server's own text of it, sent
