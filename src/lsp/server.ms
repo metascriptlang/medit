@@ -1,9 +1,11 @@
 import { Document, Edit, Bias } from "../model/document";
-import { Diagnostic, Severity } from "../model/diagnostics";
+import { Diagnostic, Problem, Severity } from "../model/diagnostics";
 import { Completion, snippetText, wordAround } from "../model/completion";
 import { Parameter, Signature, SignatureAsk, SignatureHelp } from "../model/signatures";
 import { Occurrence } from "../model/occurrences";
 import { OutlineItem } from "../model/outline";
+import { Seek } from "../model/references";
+import { ProjectSymbol } from "../model/projectSymbols";
 import { CodeAction } from "../model/actions";
 import { Inlay } from "../model/inlays";
 import { refined } from "../model/patch";
@@ -20,7 +22,8 @@ const CLIENT_CAPABILITIES = "{"
 	+ "\"synchronization\":{\"didSave\":true},"
 	+ "\"publishDiagnostics\":{\"versionSupport\":true,\"tagSupport\":{\"valueSet\":[1,2]}},"
 	+ "\"hover\":{\"contentFormat\":[\"markdown\",\"plaintext\"]},"
-	+ "\"definition\":{\"linkSupport\":true},"
+	+ "\"definition\":{\"linkSupport\":true},\"typeDefinition\":{\"linkSupport\":true},"
+	+ "\"implementation\":{\"linkSupport\":true},\"declaration\":{\"linkSupport\":true},\"references\":{},"
 	+ "\"completion\":{\"completionItem\":{\"snippetSupport\":false,\"insertReplaceSupport\":true,"
 	+ "\"resolveSupport\":{\"properties\":[\"documentation\",\"detail\",\"additionalTextEdits\"]},"
 	+ "\"documentationFormat\":[\"markdown\",\"plaintext\"],\"deprecatedSupport\":true,"
@@ -36,7 +39,8 @@ const CLIENT_CAPABILITIES = "{"
 	+ "\"isPreferredSupport\":true,\"dataSupport\":true,\"resolveSupport\":{\"properties\":[\"edit\"]}},"
 	+ "\"inlayHint\":{}"
 	+ "},"
-	+ "\"workspace\":{\"configuration\":true,\"applyEdit\":true,\"executeCommand\":{}},"
+	+ "\"workspace\":{\"configuration\":true,\"applyEdit\":true,\"executeCommand\":{},"
+	+ "\"symbol\":{\"symbolKind\":{\"valueSet\":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26]}}},"
 	+ "\"window\":{\"workDoneProgress\":false,\"showMessage\":{}}"
 	+ "}";
 
@@ -159,6 +163,16 @@ const PARAMETER_HINT: int32 = 2;
 
 function present(v: JsonValue): boolean { return !isKind(v, JsonKind.Null); }
 
+function soughtBy(seek: Seek): [string, string] {
+	return match (seek) {
+		Seek.References => ["textDocument/references", "referencesProvider"],
+		Seek.Definitions => ["textDocument/definition", "definitionProvider"],
+		Seek.TypeDefinitions => ["textDocument/typeDefinition", "typeDefinitionProvider"],
+		Seek.Implementations => ["textDocument/implementation", "implementationProvider"],
+		Seek.Declarations => ["textDocument/declaration", "declarationProvider"],
+	};
+}
+
 function inDocumentOrder(found: OutlineItem[], flat: boolean): OutlineItem[] {
 	const sorted = found.slice(0);
 	sorted.sort((a: OutlineItem, b: OutlineItem) => a.from != b.from ? a.from - b.from : a.depth != b.depth ? a.depth - b.depth : b.to - a.to);
@@ -246,6 +260,27 @@ function tagged(tags: JsonValue, tag: int32): boolean {
 
 function severityOf(n: int32): Severity {
 	return n == 1 ? Severity.Error : n == 2 ? Severity.Warning : n == 3 ? Severity.Information : Severity.Hint;
+}
+
+export function problemsOf(params: JsonValue): Problem[] {
+	const list = params.getDynamicField("diagnostics");
+	const out: Problem[] = [];
+	for (let i = 0; i < list.length(); i++) {
+		const d = list.at(i);
+		const range = rangeOf(d.getDynamicField("range"));
+		out.push({
+			line: range.start.line,
+			character: range.start.character,
+			endLine: range.end.line,
+			endCharacter: range.end.character,
+			severity: severityOf(d.getDynamicField("severity").asInt32(1)),
+			message: d.getDynamicField("message").asString(),
+			source: d.getDynamicField("source").asString(),
+			unnecessary: tagged(d.getDynamicField("tags"), UNNECESSARY),
+			raw: stringify(d),
+		});
+	}
+	return out;
 }
 
 class Opened {
@@ -388,7 +423,7 @@ export class Server {
 		return -1;
 	}
 
-	private placed(seen: Array<[Opened, int32]>, uri: string, range: Range): Span | null {
+	private heldSpan(seen: Array<[Opened, int32]>, uri: string, range: Range): Span | null {
 		const i = this.held(seen, uri);
 		return i < 0 ? null : this.span(seen[i][0].doc, seen[i][1], range);
 	}
@@ -437,22 +472,26 @@ export class Server {
 		const v = params.getDynamicField("version");
 		const version: int32 | null = isKind(v, JsonKind.Null) ? null : v.asInt32();
 		if (version !== null && !sync.keeps(version as int32)) { return null; }
-		const list = params.getDynamicField("diagnostics");
+		return this.placed(doc, version, problemsOf(params));
+	}
+
+	placed(doc: Document, version: int32 | null, problems: Problem[]): Diagnostic[] | null {
+		const o = this.find(doc);
+		if (o === null) { return null; }
+		const sync = (o as Opened).sync;
 		const out: Diagnostic[] = [];
-		for (let i = 0; i < list.length(); i++) {
-			const d = list.at(i);
-			const range = rangeOf(d.getDynamicField("range"));
-			const from = sync.offsetAt(doc, version, range.start, Bias.Right);
-			const to = sync.offsetAt(doc, version, range.end, Bias.Left);
+		for (const p of problems) {
+			const from = sync.offsetAt(doc, version, { line: p.line, character: p.character }, Bias.Right);
+			const to = sync.offsetAt(doc, version, { line: p.endLine, character: p.endCharacter }, Bias.Left);
 			if (from === null || to === null) { return null; }
 			out.push({
 				from: from as int32,
 				to: Math.max(from as int32, to as int32),
-				severity: severityOf(d.getDynamicField("severity").asInt32(1)),
-				message: d.getDynamicField("message").asString(),
-				source: d.getDynamicField("source").asString(),
-				unnecessary: tagged(d.getDynamicField("tags"), UNNECESSARY),
-				raw: stringify(d),
+				severity: p.severity,
+				message: p.message,
+				source: p.source,
+				unnecessary: p.unnecessary,
+				raw: p.raw,
 			});
 		}
 		return out;
@@ -903,15 +942,17 @@ export class Server {
 		});
 	}
 
-	references(doc: Document, offset: int32, done: (found: Target[] | null) => void): int32 {
-		if (!this.provides("referencesProvider")) { return -1; }
-		const params = withField(this.at(doc, offset), "context", "{\"includeDeclaration\":true}");
+	locate(doc: Document, offset: int32, seek: Seek, done: (found: Target[] | null) => void): int32 {
+		const [method, provider] = soughtBy(seek);
+		if (!this.provides(provider)) { return -1; }
+		const at = this.at(doc, offset);
+		const params = seek == Seek.References ? withField(at, "context", "{\"includeDeclaration\":true}") : at;
 		const seen = this.versions(doc);
-		return this.request(doc, "textDocument/references", params, (result: JsonValue, version: int32): void => {
+		return this.request(doc, method, params, (result: JsonValue, version: int32): void => {
 			const found: Target[] = [];
 			if (present(result)) {
 				for (const l of locationsOf(result)) {
-					found.push({ uri: l.uri, range: l.range, here: this.placed(seen, l.uri, l.range) });
+					found.push({ uri: l.uri, range: l.range, here: this.heldSpan(seen, l.uri, l.range) });
 				}
 			}
 			done(found);
@@ -952,15 +993,31 @@ export class Server {
 		}, (message: string): void => { done(null); });
 	}
 
-	definition(doc: Document, offset: int32, done: (found: Target[]) => void): int32 {
-		if (!this.provides("definitionProvider")) { return -1; }
-		const seen = this.versions(doc);
-		return this.ask(doc, "textDocument/definition", offset, (result: JsonValue, version: int32): void => {
-			const found: Target[] = [];
-			if (result.kind != JsonKind.Null) {
-				for (const l of locationsOf(result)) {
-					found.push({ uri: l.uri, range: l.range, here: this.placed(seen, l.uri, l.range) });
-				}
+	workspaceSymbols(query: string, done: (found: ProjectSymbol[] | null) => void): int32 {
+		if (this.state != State.Ready || !this.provides("workspaceSymbolProvider")) { return -1; }
+		for (const o of this.opened) { this.changed(o.doc); }
+		return this.client.request("workspace/symbol", `{"query":${quoted(query)}}`, (r: Reply): void => {
+			if (r.failed()) {
+				done(null);
+				return;
+			}
+			const found: ProjectSymbol[] = [];
+			const list = r.result;
+			for (let i = 0; present(list) && i < list.length(); i++) {
+				const s = list.at(i);
+				const location = s.getDynamicField("location");
+				const uri = location.getDynamicField("uri").asString();
+				if (uri.byteLength == 0) { continue; }
+				const range = location.getDynamicField("range");
+				const start: Position = present(range) ? rangeOf(range).start : { line: 0, character: 0 };
+				found.push({
+					name: s.getDynamicField("name").asString(),
+					kind: s.getDynamicField("kind").asInt32(0),
+					container: s.getDynamicField("containerName").asString(),
+					uri,
+					line: start.line,
+					character: start.character,
+				});
 			}
 			done(found);
 		});
@@ -1247,7 +1304,7 @@ when (testBuild) {
 	test "references include the declaration and place this document's in it" {
 		const [server, wire, d] = completing("ab = ab;\n");
 		let found: Target[] | null = null;
-		const id = server.references(d, 1, (t: Target[] | null): void => { found = t; });
+		const id = server.locate(d, 1, Seek.References, (t: Target[] | null): void => { found = t; });
 		const sent = wire.sent[wire.sent.length - 1];
 		assert sent.includes("\"method\":\"textDocument/references\"") && sent.includes("\"includeDeclaration\":true");
 		server.receive(reply(id, "[{\"uri\":\"file:///a.ms\",\"range\":{\"start\":{\"line\":0,\"character\":5},\"end\":{\"line\":0,\"character\":7}}},"
@@ -1255,9 +1312,55 @@ when (testBuild) {
 		assert found !== null;
 		const f = found as Target[];
 		assert f.length == 2 && f[0].here !== null && (f[0].here as Span).from == 5 && f[1].here === null;
-		const nid = server.references(d, 1, (t: Target[] | null): void => { found = t; });
+		const nid = server.locate(d, 1, Seek.References, (t: Target[] | null): void => { found = t; });
 		server.receive(reply(nid, "null"));
 		assert found !== null && (found as Target[]).length == 0;
+		assert server.workspaceSymbols("ab", (s: ProjectSymbol[] | null): void => {}) == -1;
+	}
+
+	test "a type definition, implementation or declaration is asked only of a server that offers it" {
+		const [server, wire] = started();
+		const d = new Document("ab = ab;\n");
+		server.initialize(null, 1, (e: string | null): void => {});
+		server.receive(reply(1, "{\"capabilities\":{\"textDocumentSync\":2,\"typeDefinitionProvider\":true,\"implementationProvider\":{},\"declarationProvider\":false}}"));
+		server.open(d, "file:///a.ms", "metascript");
+		let found: Target[] | null = null;
+		const keep = (t: Target[] | null): void => { found = t; };
+		assert server.locate(d, 1, Seek.Declarations, keep) == -1 && server.locate(d, 1, Seek.Definitions, keep) == -1;
+		const id = server.locate(d, 6, Seek.TypeDefinitions, keep);
+		const sent = wire.sent[wire.sent.length - 1];
+		assert sent.includes("\"method\":\"textDocument/typeDefinition\"") && sent.includes("\"character\":6") && !sent.includes("context");
+		server.receive(reply(id, "[{\"targetUri\":\"file:///a.ms\",\"targetRange\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":0,\"character\":8}},"
+			+ "\"targetSelectionRange\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":0,\"character\":2}}}]"));
+		const f = found as Target[];
+		assert f.length == 1 && f[0].here !== null && (f[0].here as Span).to == 2;
+		const iid = server.locate(d, 1, Seek.Implementations, keep);
+		assert wire.sent[wire.sent.length - 1].includes("\"method\":\"textDocument/implementation\"");
+		server.receive(framed(`{"jsonrpc":"2.0","id":${iid},"error":{"code":-32603,"message":"no"}}`));
+		assert found === null;
+	}
+
+	test "workspace symbols are asked with the text sent first, and come with their places" {
+		const [server, wire] = started();
+		const d = new Document("ab\n");
+		server.initialize(null, 1, (e: string | null): void => {});
+		server.receive(reply(1, "{\"capabilities\":{\"textDocumentSync\":2,\"workspaceSymbolProvider\":true}}"));
+		server.open(d, "file:///a.ms", "metascript");
+		const _e = d.splice({ from: 0, to: 0, text: "x" });
+		let symbols: ProjectSymbol[] | null = null;
+		const id = server.workspaceSymbols("ab", (s: ProjectSymbol[] | null): void => { symbols = s; });
+		const n = wire.sent.length;
+		assert wire.sent[n - 2].includes("textDocument/didChange") && wire.sent[n - 1].includes("\"method\":\"workspace/symbol\"");
+		assert wire.sent[n - 1].includes("\"query\":\"ab\"");
+		server.receive(reply(id, "[{\"name\":\"ab\",\"kind\":13,\"containerName\":\"m\",\"location\":{\"uri\":\"file:///b.ms\","
+			+ "\"range\":{\"start\":{\"line\":2,\"character\":3},\"end\":{\"line\":2,\"character\":5}}}},"
+			+ "{\"name\":\"C\",\"kind\":5,\"location\":{\"uri\":\"file:///c.ms\"}},{\"name\":\"lost\",\"kind\":5}]"));
+		const s = symbols as ProjectSymbol[];
+		assert s.length == 2 && s[0].name == "ab" && s[0].kind == 13 && s[0].container == "m" && s[0].uri == "file:///b.ms";
+		assert s[0].line == 2 && s[0].character == 3 && s[1].container == "" && s[1].line == 0 && s[1].character == 0;
+		const nid = server.workspaceSymbols("", (x: ProjectSymbol[] | null): void => { symbols = x; });
+		server.receive(reply(nid, "null"));
+		assert symbols !== null && (symbols as ProjectSymbol[]).length == 0;
 	}
 
 	test "document symbols come nested by their children, or flat by which range holds which" {

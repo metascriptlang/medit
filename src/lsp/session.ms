@@ -1,14 +1,16 @@
 import { Document, Edit } from "../model/document";
-import { Diagnostic, Diagnostics } from "../model/diagnostics";
+import { Diagnostic, Diagnostics, Problem } from "../model/diagnostics";
 import { Completion } from "../model/completion";
 import { SignatureAsk, SignatureHelp } from "../model/signatures";
 import { Occurrence } from "../model/occurrences";
-import { Place } from "../model/references";
+import { Place, Seek } from "../model/references";
+import { ProjectSymbol } from "../model/projectSymbols";
 import { OutlineItem } from "../model/outline";
 import { CodeAction } from "../model/actions";
 import { Inlay } from "../model/inlays";
 import { Server, Span, Target } from "./server";
 import { sameFile } from "./uri";
+import { positionOf } from "./position";
 
 export interface Link {
 	send: (bytes: string) => boolean;
@@ -16,6 +18,12 @@ export interface Link {
 	ended: () => boolean;
 	stop: () => void;
 	listen: (ready: () => void) => void;
+}
+
+export function refusalOf(session: Session | null, what: string): string {
+	if (session === null) { return "no language server for this file"; }
+	const s = session as Session;
+	return s.ready() ? `${s.name} ${what}` : `${s.name} is not ready`;
 }
 
 export class Session {
@@ -55,6 +63,29 @@ export class Session {
 		return true;
 	}
 
+	seed(problems: Problem[]): void {
+		const found = this.server.placed(this.doc, null, problems);
+		if (found !== null) { this.diagnostics.replace(this.doc, found as Diagnostic[]); }
+	}
+
+	problems(): Problem[] {
+		return this.diagnostics.all(this.doc).map((d: Diagnostic): Problem => {
+			const start = this.doc.positionOf(d.from);
+			const end = this.doc.positionOf(d.to);
+			return {
+				line: start.line,
+				character: start.character,
+				endLine: end.line,
+				endCharacter: end.character,
+				severity: d.severity,
+				message: d.message,
+				source: d.source,
+				unnecessary: d.unnecessary,
+				raw: d.raw,
+			};
+		});
+	}
+
 	ended(): void { this.diagnostics.replace(this.doc, []); }
 
 	close(): void {
@@ -75,12 +106,6 @@ export class Session {
 
 	hover(offset: int32, done: (text: string, over: Span | null) => void): int32 {
 		return this.server.hover(this.doc, offset, done);
-	}
-
-	definition(offset: int32, done: (found: Target[]) => void): int32 {
-		return this.server.definition(this.doc, offset, (found: Target[]): void => {
-			done(found.map((t: Target): Target => sameFile(t.uri, this.uri) ? t : { uri: t.uri, range: t.range, here: null }));
-		});
 	}
 
 	completion(offset: int32, trigger: string | null, done: (items: Completion[], incomplete: boolean) => void): int32 {
@@ -113,8 +138,12 @@ export class Session {
 		return this.server.documentHighlight(this.doc, offset, done);
 	}
 
-	references(offset: int32, done: (found: Place[] | null) => void): int32 {
-		return this.server.references(this.doc, offset, (found: Target[] | null): void => {
+	workspaceSymbols(query: string, done: (found: ProjectSymbol[] | null) => void): int32 {
+		return this.open ? this.server.workspaceSymbols(query, done) : -1;
+	}
+
+	locate(seek: Seek, offset: int32, done: (found: Place[] | null) => void): int32 {
+		return this.server.locate(this.doc, offset, seek, (found: Target[] | null): void => {
 			if (found === null) {
 				done(null);
 				return;
