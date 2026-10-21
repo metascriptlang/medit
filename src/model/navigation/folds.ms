@@ -572,4 +572,30 @@ when (testBuild) {
 		assert folds.unfoldShown(e.doc, 13) && folds.count() == 1;
 		assert folds.shown(e.doc)[0].from == 3;
 	}
+
+	test "a selection from inside one fold to inside another opens both" {
+		const text = "a {\n  x\n}\nb {\n  y\n}\n";
+		const e = editorAt(text, [0]);
+		const folds = new Folds(null);
+		assert folds.foldAll(e) && folds.count() == 2;
+		e.select({ ranges: [span(6, 16)], primary: 0 });
+		assert folds.reveal(e) && folds.count() == 0;
+	}
+
+	test "a block at the end of a document without a final line break folds to its closer" {
+		const text = "a {\n  é\n}";
+		const e = editorAt(text, [text.byteLength]);
+		const folds = new Folds(null);
+		assert folds.foldAll(e);
+		assert shownText(e, folds) == "a {⋯}";
+		e.select(single(text.byteIndexOf("é") + 2));
+		assert folds.reveal(e) && shownText(e, folds) == text;
+	}
+
+	test "an empty document has nothing to fold, reveal or unfold" {
+		const e = editorAt("", [0]);
+		const folds = new Folds(null);
+		assert !folds.fold(e) && !folds.foldAll(e) && !folds.toggleFold(e);
+		assert !folds.reveal(e) && !folds.unfoldShown(e.doc, 0) && folds.count() == 0;
+	}
 }
