@@ -94,6 +94,13 @@ export class Document {
 	snapshot(): Rope { return this.rope.copy(); }
 	usesCrlf(): boolean { return this.crlf; }
 
+	adoptFile(text: string): string {
+		this.bom = text.startsWith(BOM);
+		const body = this.bom ? text.byteSlice(BOM.byteLength, text.byteLength) : text;
+		this.crlf = body.breaksWithCrlf();
+		return body.byteIndexOf("\r\n") < 0 ? body : body.replaceAll("\r\n", "\n");
+	}
+
 	fileText(): string {
 		const text = this.rope.text();
 		const body = this.crlf ? text.replaceAll("\n", "\r\n") : text;

@@ -277,6 +277,8 @@ export class Editor {
 		this.lastGroup = "";
 	}
 
+	markUnsaved(): void { this.savedStep = -1; }
+
 	isDirty(): boolean { return this.topStep() != this.savedStep; }
 
 	canUndo(): boolean { return this.undos.length > 0; }
