@@ -79,3 +79,77 @@ export function textEdits(r: Requests, doc: Document, version: int32, list: Json
 	}
 	return refined(doc, out);
 }
+
+when (testBuild) {
+	import { offsetOf } from "./protocol/position";
+
+	function fakeRequests(version: int32): Requests {
+		return {
+			ready: (): boolean => true,
+			isOpen: (doc: Document): boolean => true,
+			provides: (capability: string): boolean => true,
+			option: (provider: string, field: string): boolean => false,
+			triggers: (provider: string, field: string): string[] => [],
+			uriOf: (doc: Document): string => "file:///c%3A/a \"b\".ms",
+			request: (
+				doc: Document,
+				method: string,
+				params: string,
+				done: Answered,
+				refused: Refused,
+			): int32 => -1,
+			requestWorkspace: (
+				method: string,
+				params: string,
+				done: (result: JsonValue) => void,
+				refused: Refused,
+			): int32 => -1,
+			keeps: (doc: Document, v: int32): boolean => v == version,
+			offsetAt: (doc: Document, v: int32 | null, p: Position, bias: Bias): int32 | null =>
+				v === null || v == version ? doc.offsetOf(p) : null,
+			versions: (doc: Document | null): Seen => [],
+			held: (seen: Seen, uri: string): int32 => {
+				for (let i = 0; i < (seen.length as int32); i++) {
+					if (seen[i][0].sync.uri == uri) { return i; }
+				}
+				return -1;
+			},
+			workspaceEdit: (
+				asked: Document | null,
+				seen: Seen,
+				edit: JsonValue,
+				done: EditsDone,
+			): void => {},
+		};
+	}
+
+	function listOf(text: string): JsonValue {
+		const r = JSON.parseValue(text);
+		return r.ok ? r.value : jsonNull();
+	}
+
+	test "position params count the character in UTF-16 and document params quote the uri" {
+		const d = new Document("x\naé😀b");
+		const r = fakeRequests(0);
+		const document = "{\"textDocument\":{\"uri\":\"file:///c%3A/a \\\"b\\\".ms\"}";
+		assert positionParams(r, d, 9) == document + ",\"position\":{\"line\":1,\"character\":4}}";
+		assert documentParams(r, d) == document + "}";
+	}
+
+	test "edits land in order with LF breaks, a reversed range inserts, a lost version drops all" {
+		const d = new Document("ab\ncd");
+		const at = (line: int32, column: int32): string => `{"line":${line},"character":${column}}`;
+		const list = listOf("["
+			+ `{"range":{"start":${at(1, 0)},"end":${at(1, 1)}},"newText":"X\\r\\nY"},`
+			+ `{"range":{"start":${at(0, 2)},"end":${at(0, 1)}},"newText":"!"}]`);
+		const edits = textEdits(fakeRequests(0), d, 0, list);
+		assert edits !== null;
+		if (edits !== null) {
+			const all = edits as Edit[];
+			assert all.length == 2;
+			assert all[0].from == 2 && all[0].to == 2 && all[0].text == "!";
+			assert all[1].from == 3 && all[1].to == 4 && all[1].text == "X\nY";
+		}
+		assert textEdits(fakeRequests(1), d, 0, list) === null;
+	}
+}
