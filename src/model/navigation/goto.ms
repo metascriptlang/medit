@@ -98,3 +98,19 @@ test "anything else is no target" {
 	assert lineTarget("1x", 1) === null;
 	assert lineTarget("+", 1) === null;
 }
+
+test "a target line counts from one and clamps to the document's lines" {
+	const d = new Document("a\nb\nc");
+	assert d.targetLine({ line: 2, character: 0, relative: 0 }) == 1;
+	assert d.targetLine({ line: 0, character: 0, relative: 0 }) == 0;
+	assert d.targetLine({ line: 9, character: 0, relative: 0 }) == 2;
+}
+
+test "a target offset steps whole characters along its line and stops at the line end" {
+	const d = new Document("x\nđệy\nz");
+	assert d.targetOffset({ line: 2, character: 0, relative: 0 }) == 2;
+	assert d.targetOffset({ line: 2, character: 1, relative: 0 }) == 2;
+	assert d.targetOffset({ line: 2, character: 3, relative: 0 }) == 7;
+	assert d.targetOffset({ line: 2, character: 9, relative: 0 }) == 8;
+	assert d.targetOffset({ line: 3, character: 2, relative: 0 }) == 10;
+}
