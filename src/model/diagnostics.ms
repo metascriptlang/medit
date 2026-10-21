@@ -18,6 +18,18 @@ export struct Diagnostic {
 	raw: string;
 }
 
+export struct Problem {
+	line: int32;
+	character: int32;
+	endLine: int32;
+	endCharacter: int32;
+	severity: Severity;
+	message: string;
+	source: string;
+	unnecessary: boolean;
+	raw: string;
+}
+
 struct Held {
 	from: Anchor;
 	to: Anchor;

@@ -10,9 +10,28 @@ export struct Place {
 	here: [int32, int32] | null;
 }
 
+export enum Seek {
+	References,
+	Definitions,
+	TypeDefinitions,
+	Implementations,
+	Declarations,
+}
+
+export function nounOf(seek: Seek): string {
+	return match (seek) {
+		Seek.References => "references",
+		Seek.Definitions => "definitions",
+		Seek.TypeDefinitions => "type definitions",
+		Seek.Implementations => "implementations",
+		Seek.Declarations => "declarations",
+	};
+}
+
 export interface ReferenceProvider {
-	ask: (offset: int32, done: (found: Place[] | null) => void) => int32;
+	ask: (seek: Seek, offset: int32, done: (found: Place[] | null) => void) => int32;
 	cancel: (id: int32) => void;
+	refusal: (seek: Seek) => string;
 }
 
 struct Held {
@@ -43,10 +62,10 @@ function same(a: Place, b: Place): boolean {
 	return a.here === null && b.here === null && a.uri == b.uri && a.line == b.line && a.character == b.character;
 }
 
-// The places that refer to the symbol under the primary cursor, this document's first in
-// document order. With one place besides the cursor's own the cursor goes there; with more they
-// are listed, and moving through the list puts the cursor on each, until the list is confirmed
-// or dismissed, which puts it back.
+// The places that refer to the symbol under the primary cursor, or that define, type, implement
+// or declare it, this document's first in document order. With one place besides the cursor's
+// own the cursor goes there; with more they are listed, and moving through the list puts the
+// cursor on each, until the list is confirmed or dismissed, which puts it back.
 export class References {
 	selected: int32 = 0;
 	private editor: Editor;
@@ -54,6 +73,7 @@ export class References {
 	private told: (message: string) => void;
 	private changed: () => void;
 	private away: (p: Place) => string | null;
+	private jump: (from: int32, to: int32) => void;
 	private held: Held[] = [];
 	private origin: Selections | null = null;
 	private asked: int32 = -1;
@@ -65,12 +85,14 @@ export class References {
 		told: (message: string) => void,
 		changed: () => void,
 		away: (p: Place) => string | null,
+		jump: (from: int32, to: int32) => void,
 	) {
 		this.editor = editor;
 		this.provider = provider;
 		this.told = told;
 		this.changed = changed;
 		this.away = away;
+		this.jump = jump;
 	}
 
 	private go(p: Place): void {
@@ -78,22 +100,23 @@ export class References {
 		if (failed !== null) { this.told(failed as string); }
 	}
 
-	find(): void {
+	find(seek: Seek = Seek.References): void {
 		this.dismiss();
 		if (this.asked >= 0) { this.provider.cancel(this.asked); }
 		this.seq += 1;
 		const seq = this.seq;
+		const noun = nounOf(seek);
 		const r = this.editor.selections.primaryRange();
-		const id = this.provider.ask(r.head, (found: Place[] | null): void => {
+		const id = this.provider.ask(seek, r.head, (found: Place[] | null): void => {
 			if (seq != this.seq) { return; }
 			this.asked = -1;
 			if (found === null) {
-				this.told("finding references failed");
+				this.told(`finding ${noun} failed`);
 				return;
 			}
-			this.show(found as Place[]);
+			this.show(found as Place[], noun);
 		});
-		if (id < 0) { this.told("no language server finds references in this file"); }
+		if (id < 0) { this.told(this.provider.refusal(seek)); }
 		else { this.asked = id; }
 	}
 
@@ -135,7 +158,7 @@ export class References {
 		this.close();
 	}
 
-	private show(found: Place[]): void {
+	private show(found: Place[], noun: string): void {
 		const sorted = found.slice(0);
 		sorted.sort(before);
 		const list: Place[] = [];
@@ -148,13 +171,13 @@ export class References {
 		const covers = (p: Place): boolean => p.here !== null && (p.here as [int32, int32])[0] <= from && to <= (p.here as [int32, int32])[1];
 		const others = list.filter((p: Place): boolean => !covers(p));
 		if (others.length == 0) {
-			this.told(list.length == 0 ? "no references found" : "no other references found");
+			this.told(list.length == 0 ? `no ${noun} found` : `no other ${noun} found`);
 			return;
 		}
 		if (others.length == 1) {
 			const p = others[0];
 			if (p.here === null) { this.go(p); }
-			else { this.editor.select(single((p.here as [int32, int32])[0])); }
+			else { this.jump((p.here as [int32, int32])[0], (p.here as [int32, int32])[1]); }
 			this.changed();
 			return;
 		}
@@ -198,17 +221,22 @@ when (testBuild) {
 
 	class Fake {
 		asks: int32[] = [];
+		sought: Seek[] = [];
 		answers: Array<(found: Place[] | null) => void> = [];
 		cancelled: int32[] = [];
+		refuses: boolean = false;
 
 		provider(): ReferenceProvider {
 			return {
-				ask: (offset: int32, done: (found: Place[] | null) => void): int32 => {
+				ask: (seek: Seek, offset: int32, done: (found: Place[] | null) => void): int32 => {
+					if (this.refuses) { return -1; }
 					this.asks.push(offset);
+					this.sought.push(seek);
 					this.answers.push(done);
 					return this.answers.length as int32;
 				},
 				cancel: (id: int32): void => { this.cancelled.push(id); },
+				refusal: (seek: Seek): string => `the server finds no ${nounOf(seek)}`,
 			};
 		}
 	}
@@ -218,7 +246,8 @@ when (testBuild) {
 		const fake = new Fake();
 		const notes: string[] = [];
 		const away = (p: Place): string | null => `${p.uri}:${p.line + 1}:${p.character + 1} is not open`;
-		return [e, fake, new References(e, fake.provider(), (m: string): void => { notes.push(m); }, (): void => {}, away), notes];
+		const jump = (from: int32, to: int32): void => { e.select(single(from)); };
+		return [e, fake, new References(e, fake.provider(), (m: string): void => { notes.push(m); }, (): void => {}, away, jump), notes];
 	}
 
 	function at(from: int32, to: int32): Place {
@@ -260,5 +289,28 @@ when (testBuild) {
 		refs.find();
 		fake.answers[2](null);
 		assert notes[1] == "finding references failed";
+	}
+
+	test "a definition, type, implementation or declaration is sought the same way and named in what is told" {
+		const [e, fake, refs, notes] = finding("ab + ab");
+		e.select(single(6));
+		refs.find(Seek.Implementations);
+		assert fake.sought[0] == Seek.Implementations;
+		fake.answers[0]([at(0, 2)]);
+		assert !refs.shown() && e.selections.primaryRange().head == 0;
+		refs.find(Seek.TypeDefinitions);
+		fake.answers[1]([]);
+		assert notes[0] == "no type definitions found";
+		e.select(single(6));
+		refs.find(Seek.Declarations);
+		fake.answers[2]([at(0, 2), { uri: "file:///b.h", line: 1, character: 0, here: null }]);
+		assert refs.shown() && refs.places().length == 2 && refs.selected == 0;
+		refs.dismiss();
+		refs.find(Seek.Definitions);
+		fake.answers[3](null);
+		assert notes[1] == "finding definitions failed";
+		fake.refuses = true;
+		refs.find(Seek.Implementations);
+		assert notes[2] == "the server finds no implementations";
 	}
 }
