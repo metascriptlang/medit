@@ -7,11 +7,11 @@ import { Cleanup } from "../../../../../../neon/src/core/types";
 import { ForList, Show } from "../../../../../../neon/src/macros/ui/flow";
 import { PixelRatio } from "../../../../../../neon/src/api/pixelRatio";
 import { TextInputHandle, TextSelection, View, ViewHandle } from "../../../../../../neon/src/components/primitives";
-import { Editor } from "../../../../model/editor";
-import { Sel, primaryRange, single, span } from "../../../../model/selection";
-import { LineTarget, lineTarget, targetLine, targetOffset } from "../../../../model/goto";
-import { Query, matchesIn } from "../../../../model/find";
-import { BracketPair, enclosingBrackets } from "../../../../model/brackets";
+import { Editor } from "../../../../model/core/editor";
+import { Sel, primaryRange, single, span } from "../../../../model/core/selection";
+import { LineTarget, lineTarget, targetLine, targetOffset } from "../../../../model/navigation/goto";
+import { Query, matchesIn } from "../../../../model/navigation/find";
+import { BracketPair, enclosingBrackets } from "../../../../model/editing/brackets";
 import {
 	Clip,
 	Context,
@@ -20,28 +20,28 @@ import {
 	drag,
 	insertText,
 	press,
-} from "../../../../model/commands";
-import { Completer, MenuMove, Provider } from "../../../../model/completer";
-import { Completion, acceptLater, queryAt } from "../../../../model/completion";
-import { SignatureAsk, SignatureHelp, SignatureHelper, SignatureProvider } from "../../../../model/signatures";
-import { Formatter } from "../../../../model/format";
-import { Occurrence, Occurrences } from "../../../../model/occurrences";
-import { Renamer, Renaming } from "../../../../model/rename";
-import { Place, References, Seek, nounOf } from "../../../../model/references";
-import { CodeAction, CodeActions } from "../../../../model/actions";
-import { Inlay, InlayHints } from "../../../../model/inlays";
-import { Outline, OutlineItem } from "../../../../model/outline";
-import { NavHistory, Spot } from "../../../../model/history";
-import { PaneHandle, Workspace } from "../../../../model/workspace";
-import { Expander } from "../../../../model/expand";
-import { Fold, Folds, Toggle, lineHidden, shownEnd, shownLine } from "../../../../model/folds";
+} from "../../../../commands/index";
+import { Completer, MenuMove, Provider } from "../../../../model/assist/completer";
+import { Completion, acceptLater, queryAt } from "../../../../model/assist/completion";
+import { SignatureAsk, SignatureHelp, SignatureHelper, SignatureProvider } from "../../../../model/assist/signatures";
+import { Formatter } from "../../../../model/assist/format";
+import { Occurrence, Occurrences } from "../../../../model/assist/occurrences";
+import { Renamer, Renaming } from "../../../../model/assist/rename";
+import { Place, References, Seek, nounOf } from "../../../../model/assist/references";
+import { CodeAction, CodeActions } from "../../../../model/assist/actions";
+import { Inlay, InlayHints } from "../../../../model/assist/inlays";
+import { Outline, OutlineItem } from "../../../../model/assist/outline";
+import { NavHistory, Spot } from "../../../../model/navigation/history";
+import { PaneHandle, Workspace } from "../../../../model/workspace/workspace";
+import { Expander } from "../../../../model/navigation/expand";
+import { Fold, Folds, Toggle, lineHidden, shownEnd, shownLine } from "../../../../model/navigation/folds";
 import { KeyPress, Outcome, completionKeymap, defaultKeymap, listKeymap, signatureKeymap } from "../../../../input/keymap";
 import { Viewport, centered, dragScrollRows } from "../../../../view/viewport";
 import { VisualRow, cellIn, offsetIn, rowCells, rowIndexOf, rowsOf, shownCellIn, textOffsetIn } from "../../../../view/wrap";
 import { Syntax, covers } from "../../../../syntax/syntax";
-import { Bias, Document, Edit } from "../../../../model/document";
+import { Bias, Document, Edit } from "../../../../model/core/document";
 import { Tone } from "../../../../view/tone";
-import { Diagnostic } from "../../../../model/diagnostics";
+import { Diagnostic } from "../../../../model/assist/diagnostics";
 import { Session, refusalOf } from "../../../../lsp/session";
 import { Span } from "../../../../lsp/server";
 import { CARET, FONT_SIZE, MUTED, PANEL, SELECTION } from "../../../theme";

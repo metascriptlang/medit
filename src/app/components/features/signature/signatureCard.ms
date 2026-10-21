@@ -1,4 +1,4 @@
-import { SignatureHelp } from "../../../../model/signatures";
+import { SignatureHelp } from "../../../../model/assist/signatures";
 import { PANEL } from "../../../theme";
 import { Box } from "../../ui/overlay";
 import { Card, Highlight, cardOf, cardSize } from "../hover/hoverCard";
@@ -67,7 +67,7 @@ export function signaturePlaced(card: Card, x: float64, rowTop: float64, rowHeig
 }
 
 when (testBuild) {
-	import { Parameter, Signature } from "../../../../model/signatures";
+	import { Parameter, Signature } from "../../../../model/assist/signatures";
 	import { Tone } from "../../../../view/tone";
 
 	const plain = (source: string, language: string): Tone[] | null => null;

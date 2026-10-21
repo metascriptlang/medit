@@ -4,7 +4,7 @@ import { List } from "../../../../../../neon/src/core/list";
 import { ForList, Show } from "../../../../../../neon/src/macros/ui/flow";
 import { View } from "../../../../../../neon/src/components/primitives";
 import { TextSpan } from "../../../../../../neon/src/render/hostTypes";
-import { Diagnostic, Severity } from "../../../../model/diagnostics";
+import { Diagnostic, Severity } from "../../../../model/assist/diagnostics";
 import { HoverLine, LineKind, hoverOf } from "../../../../view/markdown";
 import { Tone } from "../../../../view/tone";
 import { FOREGROUND, MUTED, PANEL, FIELD, colorOf, severityColor } from "../../../theme";

@@ -1,5 +1,5 @@
 import { argv } from "std/process";
-import { QuickOpen } from "../src/model/quickOpen";
+import { QuickOpen } from "../src/model/workspace/quickOpen";
 
 const WORDS = [
 	"model", "view", "text", "app", "lsp", "syntax", "rope", "fuzzy", "palette", "tabs",

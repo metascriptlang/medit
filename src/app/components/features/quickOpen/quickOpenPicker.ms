@@ -1,6 +1,6 @@
 import { TextSpan } from "../../../../../../neon/src/render/hostTypes";
 import { Style } from "../../../../../../neon/src/render/style";
-import { QuickOpen } from "../../../../model/quickOpen";
+import { QuickOpen } from "../../../../model/workspace/quickOpen";
 import { FOREGROUND, MUTED } from "../../../theme";
 import { Row } from "../../content/lineRow";
 import { cellsOf, clipped, matchedSpans } from "../completion/completionMenu";

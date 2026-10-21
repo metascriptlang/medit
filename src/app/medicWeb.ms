@@ -1,15 +1,15 @@
 import { NeonNode } from "../../../neon/src/render/node";
 import { runCanvas, CanvasOptions, canvasOptions } from "../../../neon/src/platform/sokol/canvas";
 import { exit } from "std/process";
-import { Clip } from "../model/commands";
+import { Clip } from "../commands/index";
 import { Link } from "../lsp/session";
 import { filePath } from "../lsp/uri";
 import { App, FileText, Platform } from "./app";
-import { EditorConfigFile } from "../model/editorconfig";
+import { EditorConfigFile } from "../model/editing/editorconfig";
 import { SAMPLE } from "./sample";
-import { Document } from "../model/document";
-import { Query } from "../model/find";
-import { ProjectResults, searchProject, withOpenFiles } from "../model/projectSearch";
+import { Document } from "../model/core/document";
+import { Query } from "../model/navigation/find";
+import { ProjectResults, searchProject, withOpenFiles } from "../model/workspace/projectSearch";
 import { queryParam, requestFile, requestFiles, requestSearch, requestStamps } from "./lsp/socketWeb";
 import { socketLink } from "./lsp/socketLink";
 

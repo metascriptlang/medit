@@ -6,8 +6,8 @@ import { onSettled } from "../../../neon/src/core/effect";
 import { Cleanup } from "../../../neon/src/core/types";
 import { ForKeyedBy, ForList, Show } from "../../../neon/src/macros/ui/flow";
 import { TextInputHandle, View, ViewHandle, Void } from "../../../neon/src/components/primitives";
-import { Document } from "../model/document";
-import { Editor } from "../model/editor";
+import { Document } from "../model/core/document";
+import { Editor } from "../model/core/editor";
 import {
 	Language,
 	blockCommentOf,
@@ -16,27 +16,27 @@ import {
 	languageOf,
 	lineCommentOf,
 	trimsOnSave,
-} from "../model/language";
-import { guessIndent } from "../model/indent";
-import { EditorConfigFile, editorConfigFor, indentFor } from "../model/editorconfig";
-import { Clip } from "../model/commands";
-import { MenuMove } from "../model/completer";
-import { Tabs } from "../model/tabs";
-import { QuickOpen } from "../model/quickOpen";
-import { ProjectSymbol, ProjectSymbols } from "../model/projectSymbols";
-import { Query } from "../model/find";
-import { Hit, ProjectResults } from "../model/projectSearch";
-import { Switcher, SWITCHER_DELAY_MS } from "../model/switcher";
-import { PaneHandle, Workspace } from "../model/workspace";
-import { single } from "../model/selection";
+} from "../model/core/language";
+import { guessIndent } from "../model/editing/indent";
+import { EditorConfigFile, editorConfigFor, indentFor } from "../model/editing/editorconfig";
+import { Clip } from "../commands/index";
+import { MenuMove } from "../model/assist/completer";
+import { Tabs } from "../model/workspace/tabs";
+import { QuickOpen } from "../model/workspace/quickOpen";
+import { ProjectSymbol, ProjectSymbols } from "../model/assist/projectSymbols";
+import { Query } from "../model/navigation/find";
+import { Hit, ProjectResults } from "../model/workspace/projectSearch";
+import { Switcher, SWITCHER_DELAY_MS } from "../model/workspace/switcher";
+import { PaneHandle, Workspace } from "../model/workspace/workspace";
+import { single } from "../model/core/selection";
 import { KeyPress, chordOf } from "../input/keymap";
 import { TabEntry, TabHit } from "../view/tabStrip";
 import { Syntax, covers } from "../syntax/syntax";
 import { Link, Session, refusalOf } from "../lsp/session";
 import { Connection } from "../lsp/connection";
 import { Away, editsIn } from "../lsp/server";
-import { acceptLater } from "../model/completion";
-import { OnDisk, onDisk, reloaded } from "../model/reload";
+import { acceptLater } from "../model/assist/completion";
+import { OnDisk, onDisk, reloaded } from "../model/editing/reload";
 import { offsetOf } from "../lsp/position";
 import { BACKGROUND, MUTED, PADDING, PANEL, SELECTION } from "./theme";
 import { EditorPane, measuredGrid } from "./components/features/editor/editorPane";
@@ -49,8 +49,8 @@ import { symbolRows } from "./components/features/symbols/symbolPicker";
 import { scrolledTop } from "./components/features/completion/completionMenu";
 import { SearchHandle, SearchPanel } from "./components/features/search/searchPanel";
 import { DiagnosticsHandle, DiagnosticsPanel } from "./components/features/diagnostics/diagnosticsPanel";
-import { Problem } from "../model/diagnostics";
-import { FileProblems } from "../model/problems";
+import { Problem } from "../model/assist/diagnostics";
+import { FileProblems } from "../model/assist/problems";
 
 const HIGHLIGHT_LIMIT: int32 = 512 * 1024;
 const CLOSED_KEPT: int32 = 20;

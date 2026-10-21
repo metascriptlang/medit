@@ -1,14 +1,14 @@
-import { Document, Edit, Bias } from "../model/document";
-import { Diagnostic, Problem, Severity } from "../model/diagnostics";
-import { Completion, snippetText, wordAround } from "../model/completion";
-import { Parameter, Signature, SignatureAsk, SignatureHelp } from "../model/signatures";
-import { Occurrence } from "../model/occurrences";
-import { OutlineItem } from "../model/outline";
-import { Seek } from "../model/references";
-import { ProjectSymbol } from "../model/projectSymbols";
-import { CodeAction } from "../model/actions";
-import { Inlay } from "../model/inlays";
-import { refined } from "../model/patch";
+import { Document, Edit, Bias } from "../model/core/document";
+import { Diagnostic, Problem, Severity } from "../model/assist/diagnostics";
+import { Completion, snippetText, wordAround } from "../model/assist/completion";
+import { Parameter, Signature, SignatureAsk, SignatureHelp } from "../model/assist/signatures";
+import { Occurrence } from "../model/assist/occurrences";
+import { OutlineItem } from "../model/assist/outline";
+import { Seek } from "../model/assist/references";
+import { ProjectSymbol } from "../model/assist/projectSymbols";
+import { CodeAction } from "../model/assist/actions";
+import { Inlay } from "../model/assist/inlays";
+import { refined } from "../model/editing/patch";
 import { Client, NotificationHandler, Reply, failed, quoted } from "./client";
 import { DocumentSync, SyncKind } from "./sync";
 import { Position, Range, byteColumn, offsetOf, positionOf } from "./position";
@@ -1026,7 +1026,7 @@ export class Server {
 
 when (testBuild) {
 	import { framed } from "./rpc";
-	import { SignatureTrigger } from "../model/signatures";
+	import { SignatureTrigger } from "../model/assist/signatures";
 
 	struct Wire {
 		sent: string[];

@@ -1,15 +1,15 @@
 import { TextSpan } from "../../../../../../neon/src/render/hostTypes";
 import { Style } from "../../../../../../neon/src/render/style";
-import { Document } from "../../../../model/document";
-import { Sel, Selections, end, isEmpty, primaryRange, span, start } from "../../../../model/selection";
-import { Inlay } from "../../../../model/inlays";
-import { Fold, Toggle, foldsWithin, lineAfter, shownLine } from "../../../../model/folds";
+import { Document } from "../../../../model/core/document";
+import { Sel, Selections, end, isEmpty, primaryRange, span, start } from "../../../../model/core/selection";
+import { Inlay } from "../../../../model/assist/inlays";
+import { Fold, Toggle, foldsWithin, lineAfter, shownLine } from "../../../../model/navigation/folds";
 import { Tone } from "../../../../view/tone";
 import { Viewport } from "../../../../view/viewport";
 import { Mark, Piece, VisualRow, cellIn, holds, rowCells, rowPieces, rowsOf } from "../../../../view/wrap";
-import { Diagnostic, Severity } from "../../../../model/diagnostics";
+import { Diagnostic, Severity } from "../../../../model/assist/diagnostics";
 import { Syntax } from "../../../../syntax/syntax";
-import { Occurrence } from "../../../../model/occurrences";
+import { Occurrence } from "../../../../model/assist/occurrences";
 import {
 	CARET,
 	BRACKET,

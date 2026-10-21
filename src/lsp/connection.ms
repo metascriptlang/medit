@@ -1,5 +1,5 @@
-import { Document } from "../model/document";
-import { FileProblems } from "../model/problems";
+import { Document } from "../model/core/document";
+import { FileProblems } from "../model/assist/problems";
 import { Away, Server, problemsOf } from "./server";
 import { Link, Session } from "./session";
 import { sameFile } from "./uri";
@@ -106,8 +106,8 @@ export class Connection {
 
 when (testBuild) {
 	import { framed } from "./rpc";
-	import { Edit } from "../model/document";
-	import { Place, Seek } from "../model/references";
+	import { Edit } from "../model/core/document";
+	import { Place, Seek } from "../model/assist/references";
 	import { Span, editsIn } from "./server";
 
 	class Pipe {

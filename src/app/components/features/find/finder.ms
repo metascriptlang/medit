@@ -1,6 +1,6 @@
 import { Accessor, createSignal } from "../../../../../../neon/src/core/signal";
 import { TextInputHandle } from "../../../../../../neon/src/components/primitives";
-import { Editor } from "../../../../model/editor";
+import { Editor } from "../../../../model/core/editor";
 import {
 	Query,
 	allMatches,
@@ -9,8 +9,8 @@ import {
 	selectAllMatches,
 	selectFirstMatch,
 	selectMatch,
-} from "../../../../model/find";
-import { end, isEmpty, primaryRange, start } from "../../../../model/selection";
+} from "../../../../model/navigation/find";
+import { end, isEmpty, primaryRange, start } from "../../../../model/core/selection";
 
 export interface Finder {
 	shown: Accessor<boolean>;

@@ -1,6 +1,6 @@
-import { Document } from "../model/document";
-import { LineTarget, targetLine } from "../model/goto";
-import { Selections, cursorAt, primaryRange, single, span } from "../model/selection";
+import { Document } from "../model/core/document";
+import { LineTarget, targetLine } from "../model/navigation/goto";
+import { Selections, cursorAt, primaryRange, single, span } from "../model/core/selection";
 import { cellsIn, isTrail, nextClusterIn } from "../text/clusters";
 
 const ELLIPSIS = "…";

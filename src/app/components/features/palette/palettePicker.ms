@@ -1,7 +1,7 @@
 import { TextSpan } from "../../../../../../neon/src/render/hostTypes";
 import { Style } from "../../../../../../neon/src/render/style";
-import { Command } from "../../../../model/commands";
-import { Palette } from "../../../../model/palette";
+import { Command } from "../../../../commands/index";
+import { Palette } from "../../../../model/workspace/palette";
 import { Keymap } from "../../../../input/keymap";
 import { FOREGROUND, MUTED } from "../../../theme";
 import { Row } from "../../content/lineRow";
@@ -58,7 +58,7 @@ export function paletteRows(palette: Palette, top: int32, count: int32, columns:
 }
 
 when (testBuild) {
-	import { commands } from "../../../../model/commands";
+	import { commands } from "../../../../commands/index";
 	import { completionKeymap, defaultKeymap, listKeymap, signatureKeymap } from "../../../../input/keymap";
 
 	test "every command but those of an open list is offered, each row its title, then its first key muted" {

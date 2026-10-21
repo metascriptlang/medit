@@ -1,6 +1,6 @@
 import { argv } from "std/process";
 import { readFile } from "std/fs";
-import { Document } from "../src/model/document";
+import { Document } from "../src/model/core/document";
 import { Syntax } from "../src/syntax/syntax";
 
 const RUNS: int32 = 20;

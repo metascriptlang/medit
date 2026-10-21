@@ -1,6 +1,6 @@
-import { Document } from "../../../../model/document";
-import { Place } from "../../../../model/references";
-import { single } from "../../../../model/selection";
+import { Document } from "../../../../model/core/document";
+import { Place } from "../../../../model/assist/references";
+import { single } from "../../../../model/core/selection";
 import { caretPlace } from "../../../../view/status";
 import { filePath } from "../../../../lsp/uri";
 import { FOREGROUND, MUTED } from "../../../theme";

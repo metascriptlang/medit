@@ -1,8 +1,8 @@
 import { argv, exit } from "std/process";
-import { Document } from "../src/model/document";
-import { enclosingBrackets } from "../src/model/brackets";
-import { Query, allMatches, exact } from "../src/model/find";
-import { columnOf } from "../src/model/motion";
+import { Document } from "../src/model/core/document";
+import { enclosingBrackets } from "../src/model/editing/brackets";
+import { Query, allMatches, exact } from "../src/model/navigation/find";
+import { columnOf } from "../src/model/core/motion";
 import { Viewport, scrolledBy } from "../src/view/viewport";
 import { rowPieces, rowsOf } from "../src/view/wrap";
 

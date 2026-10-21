@@ -5,7 +5,7 @@ import { ForList, Show } from "../../../../../../neon/src/macros/ui/flow";
 import { View } from "../../../../../../neon/src/components/primitives";
 import { TextSpan } from "../../../../../../neon/src/render/hostTypes";
 import { Style } from "../../../../../../neon/src/render/style";
-import { Choice, Completion } from "../../../../model/completion";
+import { Choice, Completion } from "../../../../model/assist/completion";
 import { charsOf } from "../../../../text/fuzzy";
 import { Tone } from "../../../../view/tone";
 import { FIELD, MUTED, colorOf } from "../../../theme";

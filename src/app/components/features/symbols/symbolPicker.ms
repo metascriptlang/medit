@@ -1,6 +1,6 @@
 import { TextSpan } from "../../../../../../neon/src/render/hostTypes";
 import { Style } from "../../../../../../neon/src/render/style";
-import { ProjectSymbol, ProjectSymbols, kindName } from "../../../../model/projectSymbols";
+import { ProjectSymbol, ProjectSymbols, kindName } from "../../../../model/assist/projectSymbols";
 import { MUTED, colorOf } from "../../../theme";
 import { Row } from "../../content/lineRow";
 import { cellsOf, clipped, matchedSpans } from "../completion/completionMenu";

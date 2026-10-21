@@ -1,10 +1,10 @@
-import { Bias, Document } from "../model/document";
-import { cellsBetween, offsetAtCell, prevCluster } from "../model/motion";
+import { Bias, Document } from "../model/core/document";
+import { cellsBetween, offsetAtCell, prevCluster } from "../model/core/motion";
 import { cellsIn, clusterCellsIn, nextClusterIn, offsetAtCellIn } from "../text/clusters";
 import { Tone } from "./tone";
-import { Severity } from "../model/diagnostics";
-import { Inlay } from "../model/inlays";
-import { Fold, PLACEHOLDER, foldsWithin, shownEnd, shownLine } from "../model/folds";
+import { Severity } from "../model/assist/diagnostics";
+import { Inlay } from "../model/assist/inlays";
+import { Fold, PLACEHOLDER, foldsWithin, shownEnd, shownLine } from "../model/navigation/folds";
 
 const TAB: int32 = 9;
 const SPACE: int32 = 32;

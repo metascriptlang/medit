@@ -1,5 +1,5 @@
 import { Tone } from "../view/tone";
-import { Severity } from "../model/diagnostics";
+import { Severity } from "../model/assist/diagnostics";
 
 export const BACKGROUND = "#1e1e2e";
 export const FOREGROUND = "#cdd6f4";

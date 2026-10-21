@@ -1,4 +1,4 @@
-import { CodeAction } from "../../../../model/actions";
+import { CodeAction } from "../../../../model/assist/actions";
 import { FOREGROUND } from "../../../theme";
 import { Row } from "../../content/lineRow";
 import { cellsOf, clipped } from "../completion/completionMenu";

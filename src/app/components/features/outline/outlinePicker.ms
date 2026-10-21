@@ -1,6 +1,6 @@
 import { TextSpan } from "../../../../../../neon/src/render/hostTypes";
 import { Style } from "../../../../../../neon/src/render/style";
-import { Outline, OutlineRow } from "../../../../model/outline";
+import { Outline, OutlineRow } from "../../../../model/assist/outline";
 import { Tone } from "../../../../view/tone";
 import { colorOf } from "../../../theme";
 import { Row } from "../../content/lineRow";
@@ -69,9 +69,9 @@ export function outlineRows(outline: Outline, top: int32, count: int32, columns:
 }
 
 when (testBuild) {
-	import { Editor } from "../../../../model/editor";
-	import { Document } from "../../../../model/document";
-	import { OutlineItem, SymbolProvider } from "../../../../model/outline";
+	import { Editor } from "../../../../model/core/editor";
+	import { Document } from "../../../../model/core/document";
+	import { OutlineItem, SymbolProvider } from "../../../../model/assist/outline";
 
 	test "rows indent by depth, take the kind's colour and underline the matched characters" {
 		let answer: (found: OutlineItem[] | null) => void = (found: OutlineItem[] | null): void => {};
