@@ -1,6 +1,19 @@
+import { NeonNode } from "../../../../../../neon/src/render/node";
 import { TextSpan } from "../../../../../../neon/src/render/hostTypes";
 import { Style } from "../../../../../../neon/src/render/style";
+import { Accessor } from "../../../../../../neon/src/core/signal";
+import { createMemo } from "../../../../../../neon/src/core/memo";
+import { createEffect } from "../../../../../../neon/src/core/effect";
+import { Cleanup } from "../../../../../../neon/src/core/types";
+import { Selections, primaryRange } from "../../../../model/core/selection";
 import { Outline, OutlineRow } from "../../../../model/assist/outline";
+import { MenuMove } from "../../../../model/lists/menu";
+import { Viewport } from "../../../../view/viewport";
+import { Box } from "../../ui/overlay";
+import { PICKER_ROWS, Picker, pickerBox } from "../../ui/picker";
+import { tracked } from "../../ui/tracked";
+import { ViewportState } from "../editor/viewportState";
+import { Surface } from "../editor/surface";
 import { symbolTone } from "../../../../view/kinds";
 import { colorOf } from "../../../theme";
 import { Row } from "../../content/lineRow";
@@ -35,11 +48,90 @@ export function outlineRow(outline: Outline, k: int32, columns: int32): Row {
 	return { spans };
 }
 
+// The picker over the editor's top as tall as the editor leaves room for.
+export function pickerOver(surface: Surface, columns: int32, total: int32): Box {
+	const f = surface.frame();
+	const grid = surface.grid();
+	const count = Math.max(1, Math.min(PICKER_ROWS, f.view.rows - 3));
+	return pickerBox(columns, total, count, 0, surface.area().width, grid.cellWidth, grid.rowHeight);
+}
+
+// The document's symbols to pick from. The editor shows the selected one while the picker is
+// open, and goes back to where it was when the picker is cancelled.
+export function OutlinePopup(props: {
+	outline: Outline;
+	seen: Accessor<int32>;
+	selections: Accessor<Selections>;
+	viewport: ViewportState;
+	surface: Surface;
+	confirmed: () => void;
+	closed: () => void;
+}): NeonNode {
+	const { outline, viewport, surface } = props;
+	const doc = surface.doc;
+	let from: Viewport | null = null;
+	let fromHead = -1;
+	const shown = createMemo<boolean>((): boolean => tracked(props.seen, (): boolean => outline.shown()));
+	createEffect<int32>(
+		(prev: int32 | null): int32 => {
+			props.seen();
+			return props.selections().primaryRange().head;
+		},
+		(head: int32, prev: int32 | null): Cleanup | null => {
+			if (!outline.shown()) {
+				from = null;
+				return null;
+			}
+			if (from === null) {
+				from = viewport.now();
+				fromHead = head;
+			}
+			if (head == fromHead) { viewport.set(from as Viewport); }
+			else { viewport.center(doc.lineOf(head)); }
+			return null;
+		},
+	);
+	return <Picker
+		placeholder="symbol"
+		shown={shown()}
+		box={tracked(props.seen, (): Box => pickerOver(surface, outlineColumns(outline), outline.rows().length as int32))}
+		count={tracked(props.seen, (): int32 => outline.rows().length as int32)}
+		selected={tracked(props.seen, (): int32 => outline.selected)}
+		row={(k: int32, columns: int32): Row => {
+			props.seen();
+			return outlineRow(outline, k, columns);
+		}}
+		onQuery={(text: string): void => { outline.search(text); }}
+		onMove={(m: MenuMove): void => { outline.move(m); }}
+		onConfirm={(): void => {
+			outline.confirm();
+			props.confirmed();
+		}}
+		onCancel={(): void => {
+			if (from !== null) { viewport.set(from as Viewport); }
+			outline.dismiss();
+			props.closed();
+		}}
+	/>;
+}
+
 when (testBuild) {
 	import { Editor } from "../../../../model/core/editor";
 	import { Document } from "../../../../model/core/document";
 	import { OutlineItem, SymbolProvider } from "../../../../model/assist/outline";
 	import { Tone } from "../../../../view/tone";
+	import { createRoot } from "../../../../../../neon/src/core/owner";
+	import { flush } from "../../../../../../neon/src/core/runtime";
+	import { accessor } from "../../../../../../neon/src/core/signal";
+	import { Folds } from "../../../../model/navigation/folds";
+	import { InlayHints } from "../../../../model/assist/inlays";
+	import { inlayProvider, timers } from "../../../../lsp/providers";
+	import { Grid } from "../../ui/grid";
+	import { TEST_GRID, mounted, textsIn } from "../../ui/testing";
+	import { createVersion } from "../../ui/tracked";
+	import { Area } from "../editor/surface";
+	import { EditorTicks, createEditorTicks } from "../editor/editorTicks";
+	import { createViewport } from "../editor/viewportState";
 
 	test "rows indent by depth, take the kind's colour and underline the matched characters" {
 		let answer: (found: OutlineItem[] | null) => void = (found: OutlineItem[] | null): void => {};
@@ -60,5 +152,54 @@ when (testBuild) {
 		const draw = rows[1].spans;
 		assert draw[0].text == "  " && draw[1].text == "d" && draw[1].style.textDecorationLine == "underline";
 		assert draw[2].text == "ra" && draw[3].text == "w" && draw[3].style.color == colorOf(Tone.Function);
+	}
+
+	test "the outline previews the selected symbol and goes back to where it was on the symbol the cursor was on" {
+		const lines: string[] = [];
+		for (let i = 0; i < 60; i++) { lines.push(i == 50 ? "function late() {}" : `// ${i}`); }
+		const editor = new Editor(new Document(lines.join("
+")));
+		let answer: (found: OutlineItem[] | null) => void = (found: OutlineItem[] | null): void => {};
+		const [seen, changed] = createVersion();
+		const outline = new Outline(editor, {
+			ask: (done: (found: OutlineItem[] | null) => void): int32 => {
+				answer = done;
+				return 1;
+			},
+			cancel: (id: int32): void => {},
+		}, (m: string): void => {}, changed);
+		const folds = new Folds(null);
+		const hints = new InlayHints(editor.doc, inlayProvider(null, timers()), (m: string): void => {}, (): void => {});
+		const ticks = createRoot<EditorTicks>((d: () => void): EditorTicks => createEditorTicks(editor, folds));
+		const viewport = createRoot<ViewportState>((d: () => void): ViewportState =>
+			createViewport(editor, folds, hints, accessor((): int32 => 0), ticks));
+		viewport.resize({ columns: 60, rows: 10 });
+		const surface: Surface = {
+			doc: editor.doc,
+			frame: viewport.frame,
+			grid: accessor((): Grid => TEST_GRID),
+			area: accessor((): Area => ({ width: 600, height: 200 })),
+		};
+		let closed = 0;
+		const root = mounted(<OutlinePopup
+			outline={outline}
+			seen={seen()}
+			selections={ticks.selections()}
+			viewport={viewport}
+			surface={surface}
+			confirmed={(): void => {}}
+			closed={(): void => { closed += 1; }}
+		/>);
+		outline.open();
+		const start = editor.doc.lineStart(50);
+		answer([{ name: "early", kind: 12, depth: 0, from: 0, to: 4 }, { name: "late", kind: 12, depth: 0, from: start, to: start + 18 }]);
+		flush();
+		assert textsIn(root).includes("late") && viewport.now().line == 0;
+		outline.move(MenuMove.Next);
+		flush();
+		assert viewport.now().line == 45;
+		outline.move(MenuMove.Previous);
+		flush();
+		assert viewport.now().line == 0;
 	}
 }
