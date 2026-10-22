@@ -45,8 +45,6 @@ function recordingWorkspace(calls: string[], searching: boolean): Workspace {
 		reopenClosed: (): void => { calls.push("reopenClosed"); },
 		reloadFile: (): void => { calls.push("reloadFile"); },
 		navigate: (back: boolean): void => {},
-		changed: (): void => {},
-		measured: (cellWidth: float64, rowHeight: float64): void => {},
 	};
 }
 

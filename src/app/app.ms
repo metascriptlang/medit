@@ -101,8 +101,6 @@ export function App(platform: Platform, first: string | null): NeonNode {
 		reopenClosed: (): void => { bench.reopenClosed(); },
 		reloadFile: (): void => { bench.reloadActive(); },
 		navigate: (back: boolean): void => { bench.navigate(back); },
-		changed: (): void => {},
-		measured: (cellWidth: float64, rowHeight: float64): void => {},
 	};
 
 	const tabs = createMemo<Tab[]>((): Tab[] => docs.keys().map((k: string): Tab => ({ path: disk.shown(k), dirty: docs.item(k).dirty })));

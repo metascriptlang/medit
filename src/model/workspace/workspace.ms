@@ -13,8 +13,6 @@ export interface Workspace {
 	reopenClosed: () => void;
 	reloadFile: () => void;
 	navigate: (back: boolean) => void;
-	changed: () => void;
-	measured: (cellWidth: float64, rowHeight: float64) => void;
 }
 
 export function noWorkspace(): Workspace {
@@ -33,7 +31,5 @@ export function noWorkspace(): Workspace {
 		reopenClosed: (): void => {},
 		reloadFile: (): void => {},
 		navigate: (back: boolean): void => {},
-		changed: (): void => {},
-		measured: (cellWidth: float64, rowHeight: float64): void => {},
 	};
 }
