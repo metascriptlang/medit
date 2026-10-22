@@ -1,13 +1,14 @@
 import { NeonNode } from "../../../../../../neon/src/render/node";
 import { NeonEvent } from "../../../../../../neon/src/render/event";
-import { Accessor } from "../../../../../../neon/src/core/signal";
+import { Accessor, createSignal } from "../../../../../../neon/src/core/signal";
+import { createMemo } from "../../../../../../neon/src/core/memo";
 import { TextSpan } from "../../../../../../neon/src/render/hostTypes";
 import { View } from "../../../../../../neon/src/components/primitives";
 import { TabCell, TabEntry, TabHit, stripLeft, tabAt, tabCells } from "../../../../view/tabStrip";
 import { BACKGROUND, FOREGROUND, MUTED, PANEL } from "../../../theme";
-import { LineRow, Row } from "../../content/lineRow";
+import { LineRow, Row, sameRow } from "../../content/lineRow";
 import { cellsOf, clipped } from "../../../../view/cells";
-import { useGrid } from "../../ui/grid";
+import { columnsIn, useGrid } from "../../ui/grid";
 
 const DIRTY = "●";
 const CLOSE = "×";
@@ -58,34 +59,67 @@ export function tabRow(strip: Strip, entries: TabEntry[], active: int32, width: 
 	return { spans };
 }
 
-export function TabBar(props: {
-	row: Accessor<Row>;
-	hit: (column: int32) => TabHit | null;
-	activate: (index: int32) => void;
-	close: (index: int32) => void;
-}): NeonNode {
-	const grid = useGrid();
-	let origin = 0.0;
-	return <View
-		style={{ height: grid().rowHeight, backgroundColor: PANEL }}
-		onLayout={(e: NeonEvent): void => { origin = e.x; }}
-		onPointerDown={(e: NeonEvent): void => {
-			if (grid().cellWidth <= 0) { return; }
-			const found = props.hit(Math.floor((e.x - origin) / grid().cellWidth) as int32);
-			if (found === null) { return; }
-			const h = found as TabHit;
-			if (h.close) { props.close(h.index); } else { props.activate(h.index); }
-		}}
-	>
-		<LineRow row={props.row()} />
-	</View>;
-}
-
 export function hitIn(strip: Strip, column: int32): TabHit | null {
 	return tabAt(strip.cells, column + strip.left);
 }
 
+export interface Tab {
+	path: string;
+	dirty: Accessor<boolean>;
+}
+
+function sameEntries(a: TabEntry[], b: TabEntry[]): boolean {
+	if (a.length != b.length) { return false; }
+	for (let i = 0; i < a.length; i++) {
+		if (a[i].path != b[i].path || a[i].dirty != b[i].dirty) { return false; }
+	}
+	return true;
+}
+
+// The open tabs in one row as wide as the bar, scrolled to keep the active tab in view. A click
+// on a tab activates it and a click on its mark closes it.
+export function TabBar(props: {
+	tabs: Accessor<Tab[]>;
+	active: Accessor<int32>;
+	onActivate: (index: int32) => void;
+	onClose: (index: int32) => void;
+}): NeonNode {
+	const grid = useGrid();
+	const [width, setWidth] = createSignal<float64>(0);
+	let origin = 0.0;
+	const columns = createMemo<int32>((): int32 => columnsIn(width(), grid()));
+	const entries = createMemo<TabEntry[]>(
+		(): TabEntry[] => props.tabs().map((t: Tab): TabEntry => ({ path: t.path, dirty: t.dirty() })),
+		{ equals: sameEntries },
+	);
+	const strip = createMemo<Strip>((prev: Strip | null): Strip =>
+		stripOf(entries(), props.active(), prev === null ? 0 : (prev as Strip).left, columns()));
+	const row = createMemo<Row>((): Row => tabRow(strip(), entries(), props.active(), columns()), { equals: sameRow });
+	return <View
+		style={{ height: grid().rowHeight, backgroundColor: PANEL }}
+		onLayout={(e: NeonEvent): void => {
+			origin = e.x;
+			setWidth(e.width);
+		}}
+		onPointerDown={(e: NeonEvent): void => {
+			if (grid().cellWidth <= 0) { return; }
+			const found = hitIn(strip(), Math.floor((e.x - origin) / grid().cellWidth) as int32);
+			if (found === null) { return; }
+			const h = found as TabHit;
+			if (h.close) { props.onClose(h.index); } else { props.onActivate(h.index); }
+		}}
+	>
+		<LineRow row={row()} />
+	</View>;
+}
+
 when (testBuild) {
+	import { accessor } from "../../../../../../neon/src/core/signal";
+	import { flush } from "../../../../../../neon/src/core/runtime";
+	import { neonEvent } from "../../../../../../neon/src/render/event";
+	import { MockNode, fireEventWith } from "../../../../../../neon/src/render/host";
+	import { TEST_GRID, deliveryCountingHost, mounted, mountedOn, textsIn } from "../../ui/testing";
+
 	test "the row shows each tab's name, a close mark or a dirty dot, and fills the width" {
 		const entries: TabEntry[] = [{ path: "src/a.ms", dirty: false }, { path: "src/b.ms", dirty: true }];
 		const strip = stripOf(entries, 0, 0, 30);
@@ -106,5 +140,53 @@ when (testBuild) {
 		assert text == "s × " + " bbbb.ms × ";
 		assert (hitIn(strip, 0) as TabHit).index == 0 && (hitIn(strip, 4) as TabHit).index == 1;
 		assert (hitIn(strip, 13) as TabHit).close && !(hitIn(strip, 12) as TabHit).close;
+	}
+
+	test "the bar shows the tabs, a dirty mark follows its tab, and clicks activate or close by column" {
+		const [dirty, setDirty] = createSignal<boolean>(false);
+		const [active, setActive] = createSignal<int32>(0);
+		const tabs: Tab[] = [{ path: "src/a.ms", dirty }, { path: "src/b.ms", dirty: accessor((): boolean => false) }];
+		const picked: string[] = [];
+		const root = mounted(<TabBar
+			tabs={tabs}
+			active={active()}
+			onActivate={(i: int32): void => { picked.push(`activate ${i}`); }}
+			onClose={(i: int32): void => { picked.push(`close ${i}`); }}
+		/>);
+		const bar = root.children[0] as MockNode;
+		const layout: NeonEvent = { ...neonEvent("layout"), x: 0, width: 200 };
+		fireEventWith(bar, "onLayout", layout);
+		flush();
+		assert textsIn(root)[0].startsWith(" a.ms × " + " b.ms × ");
+		setDirty(true);
+		flush();
+		assert textsIn(root)[0].startsWith(" a.ms ● " + " b.ms × ");
+		const at = (column: int32): NeonEvent => ({ ...neonEvent("pointerdown"), x: column * TEST_GRID.cellWidth + 1 });
+		fireEventWith(bar, "onPointerDown", at(9));
+		fireEventWith(bar, "onPointerDown", at(14));
+		fireEventWith(bar, "onPointerDown", at(40));
+		assert picked.join(",") == "activate 1,close 1";
+		setActive(1);
+		flush();
+		assert textsIn(root)[0].startsWith(" a.ms ● " + " b.ms × ");
+	}
+
+	test "a keystroke that leaves every dirty mark as it was builds no new tab row" {
+		const counter: int32[] = [0];
+		const [edits, setEdits] = createSignal<int32>(0);
+		const dirty = createMemo<boolean>((): boolean => edits() > 0);
+		const tabs: Tab[] = [{ path: "a.ms", dirty }];
+		const root = mountedOn(deliveryCountingHost(counter), <TabBar tabs={tabs} active={0} onActivate={(i: int32): void => {}} onClose={(i: int32): void => {}} />);
+		fireEventWith(root.children[0] as MockNode, "onLayout", { ...neonEvent("layout"), width: 100 });
+		flush();
+		const settled = counter[0];
+		setEdits(1);
+		flush();
+		assert counter[0] == settled + 1;
+		setEdits(2);
+		flush();
+		setEdits(3);
+		flush();
+		assert counter[0] == settled + 1;
 	}
 }
