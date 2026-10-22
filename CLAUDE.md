@@ -50,7 +50,7 @@ usual.
   `sh scripts/vendorSyntax.sh` re-vendors both and regenerates `src/syntax/highlights.ms`. The C
   runtime does not evaluate query predicates, so `Syntax` evaluates `#any-of?`, `#lua-match?` and
   `#eq?` itself and refuses any other by name.
-- Highlighting stops above `HIGHLIGHT_LIMIT` (`src/app/app.ms`) because parsing runs on the UI
+- Highlighting stops above `HIGHLIGHT_LIMIT` (`src/app/services/documents.ms`) because parsing runs on the UI
   thread. `syntaxBench`, release, 2026-10-20: a first parse runs at about 10 MB/s; one keystroke's
   reparse took 15 ms at 454 KB of recompiler source and 43-54 ms at 0.9 MB, against 7 ms at 2 MB of
   generated code that parses without errors. The grammar leaves error nodes in recompiler source
