@@ -125,3 +125,53 @@ export function TextArea(props: {
 		{props.children}
 	</View>;
 }
+
+when (testBuild) {
+	import { flush } from "../../../../../../neon/src/core/runtime";
+	import { NeonEvent, neonEvent } from "../../../../../../neon/src/render/event";
+	import { MockNode, fireEventWith } from "../../../../../../neon/src/render/host";
+	import { Editor } from "../../../../model/core/editor";
+	import { Document } from "../../../../model/core/document";
+	import { noWorkspace } from "../../../../model/workspace/workspace";
+	import { mounted, textsIn } from "../../ui/testing";
+	import { EditorPane } from "./editorPane";
+
+	function handling(n: MockNode, name: string): MockNode | null {
+		for (const h of n.events) {
+			if (h.name == name) { return n; }
+		}
+		for (const c of n.children) {
+			const found = handling(c, name);
+			if (found !== null) { return found; }
+		}
+		return null;
+	}
+
+	test "composed text shows at the caret until it is committed, then it is typed" {
+		const editor = new Editor(new Document("ab\n"));
+		const root = mounted(<EditorPane
+			editor={editor}
+			path={"a.txt"}
+			syntax={null}
+			clip={{ write: (text: string): void => {}, read: (done: (text: string) => void): void => {} }}
+			save={(text: string): string | null => null}
+			fail={(message: string): void => {}}
+			session={null}
+			serverNote={""}
+			workspace={noWorkspace()}
+			active={true}
+			focusAsked={0}
+			reveal={-1}
+			onRevealed={(): void => {}}
+			told={""}
+		/>);
+		const area = handling(root, "onPreedit") as MockNode;
+		fireEventWith(area, "onLayout", { ...neonEvent("layout"), width: 400, height: 200 });
+		fireEventWith(area, "onPreedit", { ...neonEvent("preedit"), text: "ä" });
+		flush();
+		assert textsIn(root).includes("ä") && editor.doc.slice(0, 2) == "ab";
+		fireEventWith(area, "onTextInput", { ...neonEvent("textinput"), text: "ä" });
+		flush();
+		assert !textsIn(root).includes("ä") && editor.doc.slice(0, 4) == "äab";
+	}
+}
