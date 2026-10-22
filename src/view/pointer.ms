@@ -1,5 +1,4 @@
 import { Document } from "../model/core/document";
-import { Fold } from "../model/navigation/foldQueries";
 import { Frame, gutterWidth, toggleCell } from "./frame";
 import { offsetIn, shownCellIn, textOffsetIn } from "./wrap";
 
@@ -92,6 +91,7 @@ export function fitIn(width: float64, height: float64, cellWidth: float64, rowHe
 }
 
 when (testBuild) {
+	import { Fold } from "../model/navigation/foldQueries";
 	import { Inlay } from "../model/assist/inlays";
 	import { Viewport } from "./viewport";
 	import { framed } from "./frame";
