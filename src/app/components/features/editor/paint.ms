@@ -1,32 +1,8 @@
 import { TextSpan } from "../../../../../../neon/src/render/hostTypes";
 import { Style } from "../../../../../../neon/src/render/style";
-import { Document } from "../../../../model/core/document";
-import { Sel, Selections, primaryRange } from "../../../../model/core/selection";
-import { Inlay } from "../../../../model/assist/inlays";
-import { Occurrence } from "../../../../model/assist/occurrences";
-import { Diagnostic, Severity } from "../../../../model/assist/diagnostics";
-import { Toggle } from "../../../../model/navigation/folds";
-import { Fold } from "../../../../model/navigation/foldQueries";
-import { Syntax } from "../../../../syntax/syntax";
-import { Viewport } from "../../../../view/viewport";
-import { Piece, VisualRow } from "../../../../view/wrap";
-import {
-	Frame,
-	Shade,
-	Spot,
-	Stripe,
-	caretsOf,
-	foldStripes,
-	frameTones,
-	gutterText,
-	gutterWidth,
-	lineStripes,
-	marksOf,
-	occurrenceStripes,
-	rangesStriped,
-	selectionStripes,
-	textPieces,
-} from "../../../../view/frame";
+import { Severity } from "../../../../model/assist/diagnostics";
+import { Piece } from "../../../../view/wrap";
+import { Shade, Spot, Stripe } from "../../../../view/frame";
 import {
 	CARET,
 	BRACKET,
@@ -43,7 +19,6 @@ import {
 	severityColor,
 } from "../../../theme";
 import { Box } from "../../ui/overlay";
-import { Grid } from "../../ui/grid";
 import { Row } from "../../content/lineRow";
 
 const CARET_WIDTH: float64 = 2;
@@ -89,56 +64,6 @@ export function stripeBox(s: Stripe, textX: float64, cellWidth: float64, rowHeig
 
 export function caretBox(s: Spot, textX: float64, cellWidth: float64, rowHeight: float64): Box {
 	return { x: textX + s.cell * cellWidth, y: s.row * rowHeight, width: CARET_WIDTH, height: rowHeight, color: CARET };
-}
-
-export struct Painted {
-	rows: Row[];
-	shades: Box[];
-	carets: Box[];
-	primary: Box | null;
-}
-
-export function painted(
-	doc: Document,
-	selections: Selections,
-	marks: Sel[],
-	brackets: Sel[],
-	occurrences: Occurrence[],
-	rows: VisualRow[],
-	view: Viewport,
-	syntax: Syntax | null,
-	diagnostics: Diagnostic[],
-	grid: Grid,
-	inlays: Inlay[],
-	folds: Fold[],
-	toggleOf: (line: int32) => Toggle,
-): Painted {
-	const f: Frame = { view, rows, inlays, folds, origin: 0 };
-	const { cellWidth, rowHeight } = grid;
-	const textX = gutterWidth(doc.lineCount()) * cellWidth;
-	const current = doc.lineOf(selections.primaryRange().head);
-	const tones = frameTones(doc, f, syntax);
-	const decor = marksOf(diagnostics);
-	const out: Row[] = [];
-	for (let k = 0; k < (rows.length as int32); k++) {
-		const r = rows[k];
-		const gutter = gutterRow(gutterText(doc.lineCount(), r, r.cell == 0 ? toggleOf(r.line) : Toggle.None), r.line == current);
-		out.push({ spans: gutter.spans.concat(textRow(textPieces(doc, f, k, tones, decor)).spans) });
-	}
-	const boxes = (stripes: Stripe[]): Box[] => stripes.map((s: Stripe): Box => stripeBox(s, textX, cellWidth, rowHeight));
-	const shades = boxes(lineStripes(f, selections)
-		.concat(foldStripes(doc, f))
-		.concat(occurrenceStripes(doc, f, occurrences))
-		.concat(rangesStriped(doc, f, marks, Shade.Match))
-		.concat(rangesStriped(doc, f, brackets, Shade.Bracket))
-		.concat(selectionStripes(doc, f, selections)));
-	const c = caretsOf(doc, f, selections);
-	return {
-		rows: out,
-		shades,
-		carets: c.shown.map((s: Spot): Box => caretBox(s, textX, cellWidth, rowHeight)),
-		primary: c.primary === null ? null : caretBox(c.primary as Spot, textX, cellWidth, rowHeight),
-	};
 }
 
 when (testBuild) {
