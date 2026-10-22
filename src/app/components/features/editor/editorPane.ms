@@ -69,7 +69,8 @@ import { createTick, tracked } from "../../ui/tracked";
 import { scrolledTop } from "../../../../view/cells";
 import { signatureCard, signaturePlaced } from "../signature/signatureCard";
 import { createBlink } from "./blink";
-import { framed, gutterWidth, painted, toggleCell } from "./paint";
+import { painted } from "./paint";
+import { framed, gutterWidth, toggleCell } from "../../../../view/frame";
 import { Grid, measuredGrid } from "../../ui/grid";
 
 const MULTI_CLICK_MS: float64 = 400;
