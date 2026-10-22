@@ -43,11 +43,30 @@ export function framed(
 }
 
 // What the editor shows: the viewport, its rows, and the inlay hints and folds over them.
+// `origin` numbers the first row so that a row keeps its number while a scroll moves it.
 export struct Frame {
 	view: Viewport;
 	rows: VisualRow[];
 	inlays: Inlay[];
 	folds: Fold[];
+	origin: int32;
+}
+
+function sameStart(a: VisualRow, b: VisualRow): boolean { return a.line == b.line && a.cell == b.cell; }
+
+// The number of the first of `rows` after `prev`: moved by as many rows as a scroll moved the
+// rows the two share, else past every number `prev` used.
+export function originAfter(prev: Frame | null, rows: VisualRow[]): int32 {
+	if (prev === null) { return 0; }
+	const p = prev as Frame;
+	if (rows.length == 0 || p.rows.length == 0) { return p.origin; }
+	for (let k = 0; k < (p.rows.length as int32); k++) {
+		if (sameStart(p.rows[k], rows[0])) { return p.origin + k; }
+	}
+	for (let k = 1; k < (rows.length as int32); k++) {
+		if (sameStart(rows[k], p.rows[0])) { return p.origin - k; }
+	}
+	return p.origin + (p.rows.length as int32);
 }
 
 export function firstOffset(this f: Frame): int32 { return f.rows.length > 0 ? f.rows[0].from : 0; }
@@ -238,7 +257,7 @@ when (testBuild) {
 	}
 
 	function frameOf(doc: Document, v: Viewport, folds: Fold[] = []): Frame {
-		return { view: v, rows: framed(doc, v, 0, (line: int32): Inlay[] => [], folds), inlays: [], folds };
+		return { view: v, rows: framed(doc, v, 0, (line: int32): Inlay[] => [], folds), inlays: [], folds, origin: 0 };
 	}
 
 	test "the gutter fits three digits or the line count's, and a toggle sits two cells from its end" {
@@ -255,6 +274,24 @@ when (testBuild) {
 		const folded = frameOf(doc, view(0, 3, 10), [{ from: 1, to: 5 }]);
 		assert folded.rows[0].line == 0 && folded.rows[1].line == 3;
 		assert frameOf(doc, view(9, 3, 10)).rows[0].line == 5;
+	}
+
+	test "a scroll moves the frame's numbering with its rows, a jump starts past it" {
+		const doc = new Document("a
+b
+c
+d
+e
+f
+g
+h
+");
+		const at = (line: int32, origin: int32): Frame => ({ ...frameOf(doc, view(line, 3, 10)), origin });
+		assert originAfter(null, at(2, 0).rows) == 0;
+		assert originAfter(at(2, 5), at(3, 0).rows) == 6;
+		assert originAfter(at(2, 5), at(0, 0).rows) == 3;
+		assert originAfter(at(2, 5), at(2, 0).rows) == 5;
+		assert originAfter(at(0, 5), at(6, 0).rows) == 8;
 	}
 
 	test "an offset is found on its row and cell, off the frame it is nowhere" {

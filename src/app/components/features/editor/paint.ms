@@ -113,7 +113,7 @@ export function painted(
 	folds: Fold[],
 	toggleOf: (line: int32) => Toggle,
 ): Painted {
-	const f: Frame = { view, rows, inlays, folds };
+	const f: Frame = { view, rows, inlays, folds, origin: 0 };
 	const { cellWidth, rowHeight } = grid;
 	const textX = gutterWidth(doc.lineCount()) * cellWidth;
 	const current = doc.lineOf(selections.primaryRange().head);

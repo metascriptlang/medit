@@ -98,7 +98,7 @@ when (testBuild) {
 
 	function frameOf(doc: Document, rows: int32, folds: Fold[] = []): Frame {
 		const view: Viewport = { line: 0, sub: 0, left: 0, rows, cols: 20, pending: 0 };
-		return { view, rows: framed(doc, view, 0, (line: int32): Inlay[] => [], folds), inlays: [], folds };
+		return { view, rows: framed(doc, view, 0, (line: int32): Inlay[] => [], folds), inlays: [], folds, origin: 0 };
 	}
 
 	test "a press lands on the nearest cell boundary of its row, and below the last line on the end" {
