@@ -12,11 +12,13 @@ export enum Take {
 	Nothing,
 }
 
-// Who takes a key: a command to run, the text to insert, or nothing; `passed` lists the active
-// layers that saw the key and let it through, in order.
+// Who takes a key: a command to run, the text to insert, or nothing; `by` is the layer that ran
+// it, -1 for the default keymap or none; `passed` lists the active layers that saw the key and
+// let it through, in order.
 export struct Route {
 	take: Take;
 	command: string;
+	by: int32;
 	passed: int32[];
 }
 
@@ -32,14 +34,14 @@ export function routed(layers: Layer[], main: Keymap, key: KeyPress, text: strin
 		for (let i = 0; i < (layers.length as int32); i++) {
 			if (!layers[i].active) { continue; }
 			const r = layers[i].keys.feed(key);
-			if (r.outcome == Outcome.Run) { return { take: Take.Run, command: r.command, passed }; }
+			if (r.outcome == Outcome.Run) { return { take: Take.Run, command: r.command, by: i, passed }; }
 			passed.push(i);
 		}
 	}
 	const r = main.feed(key);
-	if (r.outcome == Outcome.Run) { return { take: Take.Run, command: r.command, passed }; }
-	if (r.outcome == Outcome.Unbound && printable(text)) { return { take: Take.Insert, command: "", passed }; }
-	return { take: Take.Nothing, command: "", passed };
+	if (r.outcome == Outcome.Run) { return { take: Take.Run, command: r.command, by: -1, passed }; }
+	if (r.outcome == Outcome.Unbound && printable(text)) { return { take: Take.Insert, command: "", by: -1, passed }; }
+	return { take: Take.Nothing, command: "", by: -1, passed };
 }
 
 when (testBuild) {
@@ -52,15 +54,15 @@ when (testBuild) {
 	test "the first active layer bound to a key runs it, and the layers before it let it through" {
 		const layers: Layer[] = [{ keys: listKeymap(), active: true }, { keys: completionKeymap(), active: true }];
 		const r = routed(layers, defaultKeymap(), key("Tab", false), "\t");
-		assert r.take == Take.Run && r.command == "confirmCompletion" && r.passed.length == 1 && r.passed[0] == 0;
+		assert r.take == Take.Run && r.command == "confirmCompletion" && r.by == 1 && r.passed.length == 1 && r.passed[0] == 0;
 		const down = routed(layers, defaultKeymap(), key("ArrowDown", false), "");
-		assert down.command == "listNext" && down.passed.length == 0;
+		assert down.command == "listNext" && down.by == 0 && down.passed.length == 0;
 	}
 
 	test "an inactive layer sees nothing, and an unbound printable key is typed" {
 		const layers: Layer[] = [{ keys: completionKeymap(), active: false }];
 		const tab = routed(layers, defaultKeymap(), key("ArrowDown", false), "");
-		assert tab.take == Take.Run && tab.command != "completionNext" && tab.passed.length == 0;
+		assert tab.take == Take.Run && tab.command != "completionNext" && tab.by == -1 && tab.passed.length == 0;
 		const typed = routed(layers, defaultKeymap(), key("x", false), "x");
 		assert typed.take == Take.Insert;
 		assert routed(layers, defaultKeymap(), key("F24", false), "").take == Take.Nothing;
