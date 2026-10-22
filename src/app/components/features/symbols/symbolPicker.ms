@@ -1,8 +1,7 @@
 import { NeonNode } from "../../../../../../neon/src/render/node";
 import { Accessor, createSignal, untrack } from "../../../../../../neon/src/core/signal";
 import { createMemo } from "../../../../../../neon/src/core/memo";
-import { createEffect } from "../../../../../../neon/src/core/effect";
-import { onCleanup } from "../../../../../../neon/src/core/cleanup";
+import { createEffect, onSettled } from "../../../../../../neon/src/core/effect";
 import { Cleanup } from "../../../../../../neon/src/core/types";
 import { TextSpan } from "../../../../../../neon/src/render/hostTypes";
 import { Style } from "../../../../../../neon/src/render/style";
@@ -57,19 +56,22 @@ export function ProjectSymbolPicker(props: {
 	const notices = useNotices();
 	const grid = useGrid();
 	const [seen, see] = createSignal<int32>(0, { equals: false });
-	let changed = (): void => {};
+	const provider = untrack<ProjectSymbolProvider>((): ProjectSymbolProvider => props.provider());
+	let changed = (): void => { see(0); };
 	const model = new ProjectSymbols((uri: string): boolean => disk.inProject(uri), notices.tell, (): void => { changed(); });
-	model.open(untrack<ProjectSymbolProvider>((): ProjectSymbolProvider => props.provider()));
-	changed = (): void => { see(0); };
-	onCleanup((): void => {
-		changed = (): void => {};
-		model.close();
-	});
 	const shown = createMemo<boolean>((): boolean => tracked(seen, (): boolean => model.shown()));
+	onSettled((): Cleanup | null => {
+		model.open(provider);
+		if (!model.shown()) { props.onClose(); }
+		return (): void => {
+			changed = (): void => {};
+			model.close();
+		};
+	});
 	createEffect<boolean>(
 		(prev: boolean | null): boolean => shown(),
 		(on: boolean, prev: boolean | null): Cleanup | null => {
-			if (!on) { props.onClose(); }
+			if (prev === true && !on) { props.onClose(); }
 			return null;
 		},
 	);
@@ -111,9 +113,10 @@ when (testBuild) {
 
 	function symbolsMounted(provider: ProjectSymbolProvider, picked: string[], told: string[], closed: int32[]): MockNode {
 		const platform: Platform = { disk: new MemoryDisk().disk(), clip: NO_CLIP, fail: (m: string): void => {}, link: null, rootUri: null, processId: null };
-		const notices = createNotices((m: string): boolean => {
-			told.push(m);
-			return true;
+		const notices = createNotices((m: string): boolean => false);
+		createEffect<string>((prev: string | null): string => notices.notice(), (m: string, prev: string | null): Cleanup | null => {
+			if (m.byteLength > 0) { told.push(m); }
+			return null;
 		});
 		return mounted(<PlatformContext value={platform}>
 			<NoticeContext value={notices}>
