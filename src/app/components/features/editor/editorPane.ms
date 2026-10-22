@@ -1203,7 +1203,7 @@ export function EditorPane(props: {
 				<Show when={preedit() != ""}>
 					<Preedit text={preedit()} at={caret()} cellWidth={drawn().cellWidth} />
 				</Show>
-				<HoverCard shown={carded()} box={cardBox()} card={hoverCard()} />
+				<HoverCard at={carded() ? { card: hoverCard(), box: cardBox() } : null} />
 				<CompletionMenu
 					shown={menued()}
 					box={menuBox()}
@@ -1214,7 +1214,7 @@ export function EditorPane(props: {
 					columns={tracked(menuSeen, (): int32 => menuShownColumns)}
 					top={tracked(menuSeen, (): int32 => menuTop)}
 				/>
-				<HoverCard shown={asided()} box={asideBox()} card={asideCard()} />
+				<HoverCard at={asided() ? { card: asideCard(), box: asideBox() } : null} />
 				<PopupList
 					shown={listed()}
 					box={listBox()}
@@ -1228,7 +1228,7 @@ export function EditorPane(props: {
 						return actions.shown() ? actionRow(actions.actions()[k], columns) : referenceRow(doc, references.places()[k], listWhere, columns);
 					}}
 				/>
-				<HoverCard shown={signed()} box={signBox()} card={signCard()} />
+				<HoverCard at={signed() ? { card: signCard(), box: signBox() } : null} />
 			</View>
 			<FindBar finder={finder} moved={reveal} closed={focus} />
 			<GoToBar

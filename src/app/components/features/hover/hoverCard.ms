@@ -1,7 +1,7 @@
 import { NeonNode } from "../../../../../../neon/src/render/node";
 import { Accessor } from "../../../../../../neon/src/core/signal";
 import { PANEL } from "../../../theme";
-import { Box } from "../../ui/overlay";
+import { Box, NO_BOX } from "../../ui/overlay";
 import { PopupList } from "../../ui/popupList";
 import { popupSize } from "../../ui/popup";
 import { Card } from "../../content/card";
@@ -26,19 +26,26 @@ export function placed(card: Card, x: float64, rowTop: float64, rowHeight: float
 	};
 }
 
+// A card where it was placed.
+export struct CardAt {
+	card: Card;
+	box: Box;
+}
+
+export const NO_CARD: Card = { rows: [], columns: 0 };
+
 export function HoverCard(props: {
-	shown: Accessor<boolean>;
-	box: Accessor<Box>;
-	card: Accessor<Card>;
+	at: Accessor<CardAt | null>;
 }): NeonNode {
+	const card = (): Card => props.at() === null ? NO_CARD : (props.at() as CardAt).card;
 	return <PopupList
-		shown={props.shown()}
-		box={props.box()}
-		capacity={props.card().rows.length as int32}
-		count={props.card().rows.length as int32}
+		shown={props.at() !== null}
+		box={props.at() === null ? NO_BOX : (props.at() as CardAt).box}
+		capacity={card().rows.length as int32}
+		count={card().rows.length as int32}
 		selected={-1}
-		columns={props.card().columns}
-		row={(k: int32, columns: int32): Row => props.card().rows[k]}
+		columns={card().columns}
+		row={(k: int32, columns: int32): Row => card().rows[k]}
 	/>;
 }
 
@@ -60,11 +67,15 @@ when (testBuild) {
 	}
 
 	test "a hover card shows every row of its card and follows a new card" {
-		const [card, setCard] = createSignal<Card>(lines(["one", "two"]));
-		const root = mounted(<HoverCard shown={true} box={{ x: 0, y: 0, width: 72, height: 42, color: "" }} card={card()} />);
+		const box: Box = { x: 0, y: 0, width: 72, height: 42, color: "" };
+		const [at, setAt] = createSignal<CardAt | null>({ card: lines(["one", "two"]), box });
+		const root = mounted(<HoverCard at={at()} />);
 		assert textsIn(root).join("|") == "one|two";
-		setCard(lines(["three", "four", "five"]));
+		setAt({ card: lines(["three", "four", "five"]), box });
 		flush();
 		assert textsIn(root).join("|") == "three|four|five";
+		setAt(null);
+		flush();
+		assert textsIn(root).length == 0;
 	}
 }

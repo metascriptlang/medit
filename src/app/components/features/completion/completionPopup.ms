@@ -9,15 +9,14 @@ import { PANEL } from "../../../theme";
 import { Box, NO_BOX } from "../../ui/overlay";
 import { Placement, menuPlaced } from "../../ui/popup";
 import { tracked } from "../../ui/tracked";
-import { Card, Highlight, cardOf } from "../../content/card";
-import { HoverCard, cardSize } from "../hover/hoverCard";
+import { Highlight, cardOf } from "../../content/card";
+import { CardAt, HoverCard, cardSize } from "../hover/hoverCard";
 import { Anchor, Surface, anchorOf } from "../editor/surface";
 import { CompletionMenu, MENU_ROWS, menuColumns } from "./completionMenu";
 
 const ASIDE_GAP: float64 = 4;
 const ASIDE_MIN_COLUMNS: int32 = 30;
 const ASIDE_MAX_COLUMNS: int32 = 60;
-const NO_CARD: Card = { rows: [], columns: 0 };
 
 // The menu under the word being completed, scrolled to keep its selected choice in view.
 export struct MenuShown {
@@ -26,15 +25,9 @@ export struct MenuShown {
 	top: int32;
 }
 
-// The selected choice's documentation beside the menu, on the side with more room.
-export struct Aside {
-	card: Card;
-	box: Box;
-}
-
 export interface CompletionPlace {
 	menu: Accessor<MenuShown | null>;
-	aside: Accessor<Aside | null>;
+	aside: Accessor<CardAt | null>;
 }
 
 export function createCompletionPlace(
@@ -63,7 +56,7 @@ export function createCompletionPlace(
 		const top = scrolledTop(prev === null ? 0 : (prev as MenuShown).top, completer.selected, place.rows, total);
 		return { place, columns, top };
 	});
-	const aside = createMemo<Aside | null>((): Aside | null => {
+	const aside = createMemo<CardAt | null>((): CardAt | null => {
 		const shown = menu();
 		if (shown === null) { return null; }
 		const m = (shown as MenuShown).place;
@@ -108,11 +101,7 @@ export function CompletionPopup(props: {
 			columns={menu() === null ? 0 : shown().columns}
 			top={menu() === null ? 0 : shown().top}
 		/>
-		<HoverCard
-			shown={aside() !== null}
-			box={aside() === null ? NO_BOX : (aside() as Aside).box}
-			card={aside() === null ? NO_CARD : (aside() as Aside).card}
-		/>
+		<HoverCard at={aside()} />
 	</>;
 }
 
@@ -170,6 +159,6 @@ when (testBuild) {
 		flush();
 		const m = place.menu() as MenuShown;
 		assert m.place.box.y == 20 && m.place.rows == 2 && textsIn(root)[0] == "console";
-		assert place.aside() !== null && (place.aside() as Aside).box.x > m.place.box.x + m.place.box.width;
+		assert place.aside() !== null && (place.aside() as CardAt).box.x > m.place.box.x + m.place.box.width;
 	}
 }
