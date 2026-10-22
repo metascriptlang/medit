@@ -1,4 +1,10 @@
-import { SignatureHelp } from "../../../../model/assist/signatures";
+import { Accessor } from "../../../../../../neon/src/core/signal";
+import { createMemo } from "../../../../../../neon/src/core/memo";
+import { Selections, primaryRange } from "../../../../model/core/selection";
+import { SignatureHelp, SignatureHelper } from "../../../../model/assist/signatures";
+import { gutterWidth } from "../../../../view/frame";
+import { CardAt } from "../hover/hoverCard";
+import { Anchor, Surface, anchorOf } from "../editor/surface";
 import { PANEL } from "../../../theme";
 import { Box } from "../../ui/overlay";
 import { Card, Highlight, cardOf } from "../../content/card";
@@ -67,9 +73,51 @@ export function signaturePlaced(card: Card, x: float64, rowTop: float64, rowHeig
 	return within(above, areaWidth, areaHeight) ? above : below;
 }
 
+// The signature card at the cursor, clear of the completion menu where it can be.
+export function createSignaturePlace(
+	signer: SignatureHelper,
+	seen: Accessor<int32>,
+	selections: Accessor<Selections>,
+	surface: Surface,
+	menu: Accessor<Box | null>,
+	language: string,
+	highlight: Highlight,
+): Accessor<CardAt | null> {
+	const doc = surface.doc;
+	return createMemo<CardAt | null>((): CardAt | null => {
+		seen();
+		const head = selections().primaryRange().head;
+		const f = surface.frame();
+		const grid = surface.grid();
+		const area = surface.area();
+		const m = menu();
+		const help = signer.help;
+		if (help === null) { return null; }
+		const at = anchorOf(doc, f, grid, head);
+		if (at === null) { return null; }
+		const a = at as Anchor;
+		const columns = f.view.cols + gutterWidth(doc.lineCount());
+		const card = signatureCard(help as SignatureHelp, signer.current, language, columns, f.view.rows, highlight);
+		return { card, box: signaturePlaced(card, a.x, a.row * grid.rowHeight, grid.rowHeight, grid.cellWidth, area.width, area.height, m) };
+	});
+}
+
 when (testBuild) {
 	import { Parameter, Signature } from "../../../../model/assist/signatures";
 	import { Tone } from "../../../../view/tone";
+	import { createRoot } from "../../../../../../neon/src/core/owner";
+	import { flush } from "../../../../../../neon/src/core/runtime";
+	import { accessor } from "../../../../../../neon/src/core/signal";
+	import { Editor } from "../../../../model/core/editor";
+	import { Document } from "../../../../model/core/document";
+	import { single } from "../../../../model/core/selection";
+	import { Inlay } from "../../../../model/assist/inlays";
+	import { signatureProvider, timers } from "../../../../lsp/providers";
+	import { Frame, framed } from "../../../../view/frame";
+	import { Viewport } from "../../../../view/viewport";
+	import { Grid } from "../../ui/grid";
+	import { createVersion } from "../../ui/tracked";
+	import { Area } from "../editor/surface";
 
 	const plain = (source: string, language: string): Tone[] | null => null;
 
@@ -102,5 +150,29 @@ when (testBuild) {
 		const menu: Box = { x: 100, y: 0, width: 200, height: 600, color: "" };
 		const beside = signaturePlaced(card, 100, 100, 20, 10, 1000, 600, menu);
 		assert beside.x == 310 && beside.y == 0;
+	}
+
+	test "the signature card shows above the cursor's row while there is help, and not otherwise" {
+		const editor = new Editor(new Document("a\nb\nf(x)\n"));
+		editor.select(single(6));
+		const [seen, changed] = createVersion();
+		const signer = new SignatureHelper(editor, signatureProvider(null, timers(), (): boolean => false), changed);
+		const view: Viewport = { line: 0, sub: 0, left: 0, rows: 10, cols: 74, pending: 0 };
+		const f: Frame = { view, rows: framed(editor.doc, view, 0, (line: int32): Inlay[] => []), inlays: [], folds: [], origin: 0 };
+		const surface: Surface = {
+			doc: editor.doc,
+			frame: accessor((): Frame => f),
+			grid: accessor((): Grid => ({ cellWidth: 10, rowHeight: 20 })),
+			area: accessor((): Area => ({ width: 800, height: 400 })),
+		};
+		const at = createRoot<Accessor<CardAt | null>>((d: () => void): Accessor<CardAt | null> =>
+			createSignaturePlace(signer, seen, accessor((): Selections => editor.selections), surface, accessor((): Box | null => null), "ms", plain));
+		flush();
+		assert at() === null;
+		signer.help = { signatures: [signature("f(x)", [], 0, "")], active: 0, raw: "" };
+		changed();
+		flush();
+		const b = (at() as CardAt).box;
+		assert b.y + b.height == 40 && b.x == (gutterWidth(3) + 2) * 10;
 	}
 }
