@@ -141,6 +141,27 @@ export function gutterText(lineCount: int32, r: VisualRow, toggle: Toggle): stri
 	return number.padStart(gutterWidth(lineCount) - GUTTER_GAP, " ") + " " + glyph + " ";
 }
 
+// What row `k`'s gutter shows, and whether the row is on the cursor's line: the toggle is offered
+// on the cursor's line and wherever `offered` says.
+export struct GutterCell {
+	text: string;
+	current: boolean;
+}
+
+export function gutterCell(
+	doc: Document,
+	f: Frame,
+	k: int32,
+	currentLine: int32,
+	offered: boolean,
+	toggleAt: (line: int32, offered: boolean) => Toggle,
+): GutterCell {
+	const r = f.rows[k];
+	const current = r.line == currentLine;
+	const toggle = r.cell == 0 ? toggleAt(r.line, current || offered) : Toggle.None;
+	return { text: gutterText(doc.lineCount(), r, toggle), current };
+}
+
 export enum Shade {
 	Line,
 	Fold,
@@ -341,5 +362,18 @@ h
 		};
 		const m = marksOf([d, { ...d, severity: Severity.Error }]);
 		assert m[0].faded && m[0].underline === null && m[1].underline == Severity.Error;
+	}
+
+	test "a gutter offers its toggle on the cursor's line or where asked, and marks the cursor's line" {
+		const doc = new Document("a
+b
+c
+");
+		const f = frameOf(doc, view(0, 3, 20));
+		const toggleAt = (line: int32, offered: boolean): Toggle => offered ? Toggle.Open : Toggle.None;
+		const here = gutterCell(doc, f, 1, 1, false, toggleAt);
+		assert here.current && here.text == gutterText(4, f.rows[1], Toggle.Open);
+		assert gutterCell(doc, f, 0, 1, false, toggleAt).text == gutterText(4, f.rows[0], Toggle.None);
+		assert !gutterCell(doc, f, 2, 1, true, toggleAt).current && gutterCell(doc, f, 2, 1, true, toggleAt).text == gutterText(4, f.rows[2], Toggle.Open);
 	}
 }
