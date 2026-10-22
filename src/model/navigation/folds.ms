@@ -64,8 +64,17 @@ export class Folds {
 	private kept: Vec<Kept> = [];
 	private merged: Fold[] = [];
 	private mergedAt: int32 = -1;
+	private watchers: Map<int32, () => void> = new Map<int32, () => void>();
+	private nextWatcher: int32 = 0;
 
 	constructor(ancestor: Ancestor | null) { this.ancestor = ancestor; }
+
+	watch(handler: () => void): () => void {
+		const id = this.nextWatcher;
+		this.nextWatcher += 1;
+		this.watchers.set(id, handler);
+		return (): void => { this.watchers.delete(id); };
+	}
 
 	private bind(doc: Document): void {
 		if (this.doc === null) {
@@ -116,6 +125,7 @@ export class Folds {
 	private changed(): void {
 		this.mergedAt = -1;
 		if (this.kept.length == 0) { this.merged = []; }
+		for (const w of this.watchers.values()) { w(); }
 	}
 
 	private add(e: Editor, found: Fold[]): boolean {
@@ -153,7 +163,7 @@ export class Folds {
 		}
 		const removed = live.length != this.kept.length;
 		this.kept = live;
-		this.changed();
+		if (removed) { this.changed(); }
 		return removed;
 	}
 
@@ -509,6 +519,18 @@ when (testBuild) {
 		assert folds.clipped(e.doc, 20, true) == BLOCKS.byteIndexOf("}\nd");
 		e.select(single(20));
 		assert folds.reveal(e) && folds.count() == 0;
+	}
+
+	test "a watcher hears each fold and unfold that changes something, and stops when it lets go" {
+		const e = editorAt(BLOCKS, [0]);
+		const folds = new Folds(null);
+		let heard = 0;
+		const stop = folds.watch((): void => { heard += 1; });
+		assert folds.foldLine(e, 1) && heard == 1;
+		assert !folds.unfoldLine(e.doc, 7) && heard == 1;
+		assert folds.unfoldLine(e.doc, 1) && heard == 2;
+		stop();
+		assert folds.foldLine(e, 1) && heard == 2;
 	}
 
 	test "display lines join the lines a fold hides" {
