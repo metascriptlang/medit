@@ -20,6 +20,36 @@ export function createTick(subscribe: (changed: () => void) => () => void): Acce
 	return version;
 }
 
+export function createVersion(): [Accessor<int32>, () => void] {
+	const [version, setVersion] = createSignal<int32>(0);
+	let count = 0;
+	return [version, (): void => {
+		count += 1;
+		setVersion(count);
+	}];
+}
+
+export interface Held<T> {
+	now: () => T;
+	value: Accessor<T>;
+	set: (next: T) => void;
+}
+
+export function createHeld<T>(initial: T, equals: ((a: T, b: T) => boolean) | null = null): Held<T> {
+	let current = initial;
+	const [value, setValue] = equals === null
+		? createSignal<T>(initial)
+		: createSignal<T>(initial, { equals: equals as (a: T, b: T) => boolean });
+	return {
+		now: (): T => current,
+		value,
+		set: (next: T): void => {
+			current = next;
+			setValue((prev: T): T => next);
+		},
+	};
+}
+
 when (testBuild) {
 	import { createRoot } from "../../../../../neon/src/core/owner";
 	import { flush } from "../../../../../neon/src/core/runtime";
@@ -43,5 +73,25 @@ when (testBuild) {
 		assert tick() == 2 && !stopped;
 		dispose();
 		assert stopped;
+	}
+
+	test "a version counts each call of its callback" {
+		const [version, changed] = createVersion();
+		changed();
+		changed();
+		flush();
+		assert version() == 2;
+	}
+
+	test "a held value reads back at once, and through its accessor from the next flush" {
+		const held = createHeld<int32>(1);
+		held.set(2);
+		assert held.now() == 2 && held.value() == 1;
+		flush();
+		assert held.value() == 2;
+		const same = createHeld<string>("a", (a: string, b: string): boolean => a.length == b.length);
+		same.set("b");
+		flush();
+		assert same.value() == "a" && same.now() == "b";
 	}
 }
