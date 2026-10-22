@@ -58,6 +58,24 @@ export function goToHelp(doc: Document, selections: Selections, t: LineTarget | 
 	return target.character > 0 ? `Go to line ${line}, character ${target.character}` : `Go to line ${line}`;
 }
 
+function counted(n: int32, noun: string): string {
+	return n > 0 ? ` · ${n} ${noun}${n == 1 ? "" : "s"}` : "";
+}
+
+// The language server's part of the status: its error and warning counts and its state, or the
+// note on why the file has no server.
+export function serverPart(attached: boolean, note: string, errors: int32, warnings: int32, state: string): string {
+	if (!attached) { return note.byteLength > 0 ? ` · ${note}` : ""; }
+	return counted(errors, "error") + counted(warnings, "warning") + (state.byteLength > 0 ? ` · ${state}` : "");
+}
+
+// The file's part of the status: its path, a dot while unsaved, then the loud message, or that
+// it is saved.
+export function filePart(path: string, dirty: boolean, loud: string | null, saved: boolean): string {
+	const note = loud !== null ? ` · ${loud as string}` : saved && !dirty ? " · saved" : "";
+	return ` ${path}${dirty ? " ●" : ""}${note}`;
+}
+
 function placeIn(text: string, ranges: Selections): string {
 	return caretPlace(new Document(text), ranges);
 }
@@ -88,4 +106,17 @@ test "the go-to help names the target line, or the current one when there is non
 	assert goToHelp(doc, at, { line: 1, character: 4, relative: 0 }) == "Go to line 1, character 4";
 	assert goToHelp(doc, at, { line: 1, character: 0, relative: -1 }) == "Go to line 1 (-1 from current)";
 	assert goToHelp(doc, at, { line: 3, character: 0, relative: 1 }) == "Go to line 3 (+1 from current)";
+}
+
+test "the server's part counts errors and warnings in the singular or plural, then its state" {
+	assert serverPart(false, "", 0, 0, "") == "" && serverPart(false, "no server", 3, 0, "x") == " · no server";
+	assert serverPart(true, "ignored", 1, 2, "indexing") == " · 1 error · 2 warnings · indexing";
+	assert serverPart(true, "", 0, 0, "") == "";
+}
+
+test "the file's part marks an unsaved file, then says what went wrong, else that it was saved" {
+	assert filePart("a.ms", true, null, true) == " a.ms ●";
+	assert filePart("a.ms", false, null, true) == " a.ms · saved";
+	assert filePart("a.ms", false, "disk full", true) == " a.ms · disk full";
+	assert filePart("a.ms", false, null, false) == " a.ms";
 }
