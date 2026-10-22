@@ -41,7 +41,8 @@ import { Fold, lineHidden, shownEnd, shownLine } from "../../../../model/navigat
 import { KeyPress, Outcome, completionKeymap, defaultKeymap, listKeymap, signatureKeymap } from "../../../../input/keymap";
 import { Viewport, centered, dragScrollRows } from "../../../../view/viewport";
 import { VisualRow, cellIn, offsetIn, rowCells, rowIndexOf, rowsOf, shownCellIn, textOffsetIn } from "../../../../view/wrap";
-import { Syntax, covers } from "../../../../syntax/syntax";
+import { Syntax } from "../../../../syntax/syntax";
+import { fenceHighlighter } from "../../../../syntax/fences";
 import { Bias, Document, Edit, TextRange } from "../../../../model/core/document";
 import { Tone } from "../../../../view/tone";
 import { Diagnostic } from "../../../../model/assist/diagnostics";
@@ -75,7 +76,6 @@ import { Grid, measuredGrid } from "../../ui/grid";
 
 const MULTI_CLICK_MS: float64 = 400;
 const HOVER_DELAY_MS: float64 = 300;
-const METASCRIPT = "metascript";
 const ASIDE_GAP: float64 = 4;
 const ASIDE_MIN_COLUMNS: int32 = 30;
 const ASIDE_MAX_COLUMNS: int32 = 60;
@@ -330,18 +330,7 @@ export function EditorPane(props: {
 		return (session as Session).diagnostics.within(doc, frame[0].from, frame[frame.length - 1].to);
 	};
 
-	let fenceDoc: Document | null = null;
-	let fenceSyntax: Syntax | null = null;
-	const highlight = (source: string, language: string): Tone[] | null => {
-		if (language != METASCRIPT && !covers(`.${language}`)) { return null; }
-		if (fenceSyntax === null) {
-			fenceDoc = new Document("");
-			fenceSyntax = new Syntax();
-		}
-		const d = fenceDoc as Document;
-		const _old = d.splice({ from: 0, to: d.length(), text: source });
-		return (fenceSyntax as Syntax).tonesIn(d, 0, d.length());
-	};
+	const highlight = fenceHighlighter();
 
 	const placeAside = (menu: Box, above: boolean): void => {
 		const item = completer.selectedItem();
