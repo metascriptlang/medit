@@ -278,52 +278,7 @@ export class Workbench {
 }
 
 when (testBuild) {
-	import { FileText } from "./disk";
-	import { Query } from "../navigation/find";
-	import { ProjectResults } from "./projectSearch";
-
-	class FakeDisk {
-		texts: Map<string, string> = new Map<string, string>();
-		stampOf: Map<string, string> = new Map<string, string>();
-		configs: EditorConfigFile[] = [];
-		refusesStore: string | null = null;
-		stored: string[] = [];
-
-		put(key: string, text: string, stamp: string): void {
-			this.texts.set(key, text);
-			this.stampOf.set(key, stamp);
-		}
-
-		drop(key: string): void {
-			this.texts.delete(key);
-			this.stampOf.delete(key);
-		}
-
-		disk(): Disk {
-			return {
-				read: (key: string): FileText => {
-					const text = this.texts.get(key);
-					return text === undefined ? { text: "", uri: "", error: `cannot read ${key}` }
-						: { text: text as string, uri: `file:///p/${key}`, error: null };
-				},
-				store: (key: string, text: string): string | null => {
-					if (this.refusesStore !== null) { return this.refusesStore; }
-					this.stored.push(`${key}=${text}`);
-					this.texts.set(key, text);
-					this.stampOf.set(key, `${this.stampOf.get(key) ?? ""}+`);
-					return null;
-				},
-				stamps: (keys: string[]): string[] => keys.map((k: string): string => this.stampOf.get(k) ?? ""),
-				files: (): string[] => [],
-				search: (q: Query, openDoc: (key: string) => Document | null): ProjectResults => ({ files: [], matches: 0, limitReached: false }),
-				editorConfigs: (key: string): EditorConfigFile[] => this.configs,
-				keyOf: (shown: string): string => shown,
-				keyOfUri: (uri: string): string | null => uri.startsWith("file:///p/") ? uri.byteSlice(10, uri.byteLength) : null,
-				shown: (key: string): string => key,
-				inProject: (uri: string): boolean => uri.startsWith("file:///p/"),
-			};
-		}
-	}
+	import { MemoryDisk } from "./testing";
 
 	class Heard {
 		told: string[] = [];
@@ -343,8 +298,8 @@ when (testBuild) {
 		}
 	}
 
-	function bench(): [Workbench, FakeDisk, Heard] {
-		const fake = new FakeDisk();
+	function bench(): [Workbench, MemoryDisk, Heard] {
+		const fake = new MemoryDisk();
 		fake.put("a.ms", "alpha\nbeta\n", "1");
 		fake.put("b.ms", "bravo\n", "1");
 		fake.put("c.ms", "charlie\n", "1");
@@ -368,7 +323,7 @@ when (testBuild) {
 	}
 
 	test "a new file's editor takes its indent and save rules from the editorconfig, else from its text" {
-		const fake = new FakeDisk();
+		const fake = new MemoryDisk();
 		fake.put("x.ms", "a\n\tb\n", "1");
 		fake.configs = [{ dir: "", text: "[*]\nindent_style = space\nindent_size = 2\ninsert_final_newline = false\n" }];
 		const w = new Workbench(fake.disk(), new Heard().events());
@@ -458,7 +413,7 @@ when (testBuild) {
 	}
 
 	test "only the last twenty closed tabs are kept" {
-		const fake = new FakeDisk();
+		const fake = new MemoryDisk();
 		const w = new Workbench(fake.disk(), new Heard().events());
 		for (let i = 0; i < 25; i++) {
 			fake.put(`f${i}`, "", "1");
