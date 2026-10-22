@@ -4,6 +4,7 @@ import { savedEdits } from "../model/editing/saveEdits";
 import { Seek } from "../model/assist/references";
 import { MenuMove } from "../model/lists/menu";
 import { CommandTable, Context } from "./context";
+import { workspaceCommands } from "./workspaceCommands";
 
 export function addDelegatedCommands(table: CommandTable): void {
 	table.set("save", (e: Editor, cx: Context): void => {
@@ -52,27 +53,9 @@ export function addDelegatedCommands(table: CommandTable): void {
 	table.set("toggleInlayHints", (e: Editor, cx: Context): void => { cx.toggleInlayHints(); });
 	table.set("outline", (e: Editor, cx: Context): void => { cx.outline(); });
 	table.set("palette", (e: Editor, cx: Context): void => { cx.palette(); });
-	table.set("quickOpen", (e: Editor, cx: Context): void => { cx.workspace.quickOpen(); });
-	table.set("projectSearch", (e: Editor, cx: Context): void => { cx.workspace.projectSearch(); });
-	table.set("projectSymbols", (e: Editor, cx: Context): void => { cx.workspace.projectSymbols(); });
-	table.set("projectDiagnostics", (e: Editor, cx: Context): void => { cx.workspace.projectDiagnostics(); });
-	table.set("closeTab", (e: Editor, cx: Context): void => { cx.workspace.closeTab(); });
-	table.set("reopenClosedTab", (e: Editor, cx: Context): void => { cx.workspace.reopenClosed(); });
-	table.set("reloadFile", (e: Editor, cx: Context): void => { cx.workspace.reloadFile(); });
-	table.set("nextTab", (e: Editor, cx: Context): void => { cx.workspace.stepTab(true); });
-	table.set("previousTab", (e: Editor, cx: Context): void => { cx.workspace.stepTab(false); });
-	table.set("activateTab1", (e: Editor, cx: Context): void => { cx.workspace.activateTab(0); });
-	table.set("activateTab2", (e: Editor, cx: Context): void => { cx.workspace.activateTab(1); });
-	table.set("activateTab3", (e: Editor, cx: Context): void => { cx.workspace.activateTab(2); });
-	table.set("activateTab4", (e: Editor, cx: Context): void => { cx.workspace.activateTab(3); });
-	table.set("activateTab5", (e: Editor, cx: Context): void => { cx.workspace.activateTab(4); });
-	table.set("activateTab6", (e: Editor, cx: Context): void => { cx.workspace.activateTab(5); });
-	table.set("activateTab7", (e: Editor, cx: Context): void => { cx.workspace.activateTab(6); });
-	table.set("activateTab8", (e: Editor, cx: Context): void => { cx.workspace.activateTab(7); });
-	table.set("activateTab9", (e: Editor, cx: Context): void => { cx.workspace.activateTab(8); });
-	table.set("lastTab", (e: Editor, cx: Context): void => { cx.workspace.activateTab(-1); });
-	table.set("switchTabs", (e: Editor, cx: Context): void => { cx.workspace.switchTabs(false); });
-	table.set("switchTabsBack", (e: Editor, cx: Context): void => { cx.workspace.switchTabs(true); });
+	for (const [name, run] of workspaceCommands()) {
+		table.set(name, (e: Editor, cx: Context): void => { run(cx.workspace); });
+	}
 	table.set("goBack", (e: Editor, cx: Context): void => { cx.navigate(true); });
 	table.set("goForward", (e: Editor, cx: Context): void => { cx.navigate(false); });
 	table.set("expandSelection", (e: Editor, cx: Context): void => { cx.expander.grow(e); });
@@ -83,7 +66,8 @@ when (testBuild) {
 	import { editorAt } from "../model/testing";
 	import { addHistoryCommands } from "./history";
 	import { addTypingCommands } from "./typing";
-	import { heads, runner } from "./testing";
+	import { Command } from "./context";
+	import { heads, recordingContext, runner } from "./testing";
 
 	test "save hands over the file text with the line ending the file had" {
 		const saved: string[] = [];
@@ -138,5 +122,16 @@ when (testBuild) {
 		assert reached(["findNext", "findPrev"]) == "stepSearch yes, findAgain no, stepSearch no, findAgain yes";
 		assert reached(["findNext", "findPrev"], true) == "stepSearch yes, stepSearch no";
 	}
-}
 
+	test "each workspace command reaches the workspace the same way with an editor and without one" {
+		const table: CommandTable = new Map<string, Command>();
+		addDelegatedCommands(table);
+		for (const [name, run] of workspaceCommands()) {
+			const withEditor: string[] = [];
+			runner([addDelegatedCommands], [], null, [], withEditor)(editorAt("x", [0]), name);
+			const without: string[] = [];
+			run(recordingContext([], null, [], without).workspace);
+			assert table.has(name) && withEditor.length == 1 && withEditor.join(",") == without.join(",");
+		}
+	}
+}
