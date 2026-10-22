@@ -1,11 +1,3 @@
-export interface PaneHandle {
-	focus: () => void;
-	head: () => int32;
-	jumpTo: (offset: int32) => void;
-	tell: (message: string) => void;
-	repaint: () => void;
-}
-
 export interface Workspace {
 	quickOpen: () => void;
 	projectSearch: () => void;

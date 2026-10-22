@@ -1,8 +1,8 @@
 import { NeonNode } from "../../../../../../neon/src/render/node";
 import { NeonEvent } from "../../../../../../neon/src/render/event";
-import { Accessor, createSignal } from "../../../../../../neon/src/core/signal";
+import { Accessor, createSignal, untrack } from "../../../../../../neon/src/core/signal";
 import { List, createList } from "../../../../../../neon/src/core/list";
-import { onSettled } from "../../../../../../neon/src/core/effect";
+import { createEffect, onSettled } from "../../../../../../neon/src/core/effect";
 import { Cleanup } from "../../../../../../neon/src/core/types";
 import { ForList, Show } from "../../../../../../neon/src/macros/ui/flow";
 import { PixelRatio } from "../../../../../../neon/src/api/pixelRatio";
@@ -34,7 +34,7 @@ import { CodeAction, CodeActions } from "../../../../model/assist/actions";
 import { Inlay, InlayHints } from "../../../../model/assist/inlays";
 import { Outline, OutlineItem } from "../../../../model/assist/outline";
 import { NavHistory, Spot } from "../../../../model/navigation/history";
-import { PaneHandle, Workspace } from "../../../../model/workspace/workspace";
+import { Workspace } from "../../../../model/workspace/workspace";
 import { Expander } from "../../../../model/navigation/expand";
 import { Folds, Toggle } from "../../../../model/navigation/folds";
 import { Fold, lineHidden, shownEnd, shownLine } from "../../../../model/navigation/foldQueries";
@@ -65,7 +65,7 @@ import { Card, cardOf } from "../../content/card";
 import { CompletionMenu, MENU_ROWS, menuColumns } from "../completion/completionMenu";
 import { POPUP_BORDER, menuPlaced } from "../../ui/popup";
 import { PopupList } from "../../ui/popupList";
-import { tracked } from "../../ui/tracked";
+import { createTick, tracked } from "../../ui/tracked";
 import { scrolledTop } from "../../../../view/cells";
 import { signatureCard, signaturePlaced } from "../signature/signatureCard";
 import { createBlink } from "./blink";
@@ -93,16 +93,19 @@ function fill<T>(list: List<T>, items: T[]): void {
 
 export function EditorPane(props: {
 	editor: Editor;
-	path: string;
+	path: Accessor<string>;
 	syntax: Syntax | null;
 	clip: Clip;
 	save: (text: string) => string | null;
 	fail: (message: string) => void;
 	session: Session | null;
-	serverNote: string;
+	serverNote: Accessor<string>;
 	workspace: Workspace;
-	handle: (h: PaneHandle) => void;
-	shown: () => boolean;
+	active: Accessor<boolean>;
+	focusAsked: Accessor<int32>;
+	reveal: Accessor<int32>;
+	onRevealed: () => void;
+	told: Accessor<string>;
 }): NeonNode {
 	const { editor, syntax, clip, fail, session } = props;
 	const doc = editor.doc;
@@ -227,7 +230,8 @@ export function EditorPane(props: {
 	let seenVersion = doc.version();
 	let seenTop = 0;
 	let jumping = false;
-	const extension = props.path.lastIndexOf(".") < 0 ? "" : props.path.slice(props.path.lastIndexOf(".") + 1);
+	const opened = untrack((): string => props.path());
+	const extension = opened.lastIndexOf(".") < 0 ? "" : opened.slice(opened.lastIndexOf(".") + 1);
 	let hintsChanged: () => void = (): void => {};
 	const hints = new InlayHints(doc, {
 		ask: (from: int32, to: int32, done: (found: Inlay[] | null) => void): int32 =>
@@ -299,7 +303,7 @@ export function EditorPane(props: {
 		lineTarget(goText, doc.lineOf(editor.selections.primaryRange().head) + 1);
 
 	const serverPart = (): string => {
-		if (session === null) { return props.serverNote.byteLength > 0 ? ` · ${props.serverNote}` : ""; }
+		if (session === null) { return props.serverNote().byteLength > 0 ? ` · ${props.serverNote()}` : ""; }
 		const s = session as Session;
 		const t = s.diagnostics.tally();
 		const counts = (t.errors > 0 ? ` · ${t.errors} error${t.errors == 1 ? "" : "s"}` : "")
@@ -314,7 +318,7 @@ export function EditorPane(props: {
 		const note = loud !== null ? ` · ${loud as string}` : saved && !dirty ? " · saved" : "";
 		const left = goingFrom !== null
 			? ` ${goToHelp(doc, editor.selections, goTarget())}`
-			: ` ${props.path}${dirty ? " ●" : ""}${note}${serverPart()}`;
+			: ` ${props.path()}${dirty ? " ●" : ""}${note}${serverPart()}`;
 		const text = statusLine(left, `${caretPlace(doc, editor.selections)} `, columns);
 		setStatus({ spans: [{ text, style: { color: loud !== null ? CARET : MUTED } }] });
 		props.workspace.changed();
@@ -1127,7 +1131,47 @@ export function EditorPane(props: {
 		});
 	}
 
-	return <Show when={props.shown()}>
+	const edits = createTick((changed: () => void): () => void => editor.watch(changed));
+	createEffect<int32>(
+		(prev: int32 | null): int32 => edits(),
+		(v: int32, prev: int32 | null): Cleanup | null => {
+			if (prev !== null && grid.cellWidth > 0) { paint(); }
+			return null;
+		},
+	);
+	createEffect<int32>(
+		(prev: int32 | null): int32 => props.focusAsked(),
+		(v: int32, prev: int32 | null): Cleanup | null => {
+			if (prev !== null && props.active()) { focus(); }
+			return null;
+		},
+	);
+	createEffect<string>(
+		(prev: string | null): string => props.told(),
+		(message: string, prev: string | null): Cleanup | null => {
+			if (prev === null || !props.active()) { return null; }
+			notice = message;
+			if (grid.cellWidth > 0) { paint(); }
+			return null;
+		},
+	);
+	createEffect<int32>(
+		(prev: int32 | null): int32 => props.reveal(),
+		(at: int32, prev: int32 | null): Cleanup | null => {
+			if (at < 0) { return null; }
+			props.onRevealed();
+			jumping = true;
+			if (grid.cellWidth <= 0 || view.rows <= 1) {
+				centerPending = true;
+				return null;
+			}
+			view = view.centered(doc.lineOf(at), doc.lineCount(), rowsIn, spanOf);
+			paint();
+			return null;
+		},
+	);
+
+	return <Show when={props.active()}>
 		<View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0 }}>
 			<View
 				style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0, pointerEvents: "box-only" }}
@@ -1137,27 +1181,6 @@ export function EditorPane(props: {
 					onSettled((): Cleanup | null => {
 						handle.focus();
 						return (): void => { area = null; };
-					});
-					props.handle({
-						focus,
-						head: (): int32 => editor.selections.primaryRange().head,
-						jumpTo: (at: int32): void => {
-							editor.select(single(at));
-							jumping = true;
-							if (grid.cellWidth <= 0 || view.rows <= 1) {
-								centerPending = true;
-								return;
-							}
-							view = view.centered(doc.lineOf(at), doc.lineCount(), rowsIn, spanOf);
-							paint();
-						},
-						tell: (message: string): void => {
-							notice = message;
-							if (grid.cellWidth > 0) { paint(); }
-						},
-						repaint: (): void => {
-							if (grid.cellWidth > 0) { paint(); }
-						},
 					});
 				}}
 				imeRect={{

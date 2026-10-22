@@ -1,6 +1,6 @@
 import { NeonNode } from "../../../neon/src/render/node";
 import { NeonEvent } from "../../../neon/src/render/event";
-import { Accessor, createSignal } from "../../../neon/src/core/signal";
+import { Accessor, Setter, accessor, createSignal } from "../../../neon/src/core/signal";
 import { onSettled } from "../../../neon/src/core/effect";
 import { Cleanup } from "../../../neon/src/core/types";
 import { ForKeyedBy, Show } from "../../../neon/src/macros/ui/flow";
@@ -26,7 +26,7 @@ import { ProjectSymbol, ProjectSymbols } from "../model/assist/projectSymbols";
 import { Query } from "../model/navigation/find";
 import { Hit, ProjectResults } from "../model/workspace/projectSearch";
 import { Switcher, SWITCHER_DELAY_MS } from "../model/workspace/switcher";
-import { PaneHandle, Workspace } from "../model/workspace/workspace";
+import { Workspace } from "../model/workspace/workspace";
 import { single } from "../model/core/selection";
 import { KeyPress, chordOf } from "../input/keymap";
 import { TabEntry, TabHit } from "../view/tabStrip";
@@ -87,8 +87,10 @@ class Item {
 	syntax: Syntax | null;
 	session: Session | null;
 	serverNote: string;
-	handle: PaneHandle | null = null;
-	pendingJump: int32 = -1;
+	readonly reveal: Accessor<int32>;
+	readonly revealAt: Setter<int32>;
+	readonly told: Accessor<string>;
+	readonly tell: Setter<string>;
 	stamp: string = "";
 	conflict: boolean = false;
 	overwriteArmed: int32 = -1;
@@ -99,6 +101,12 @@ class Item {
 		this.syntax = syntax;
 		this.session = session;
 		this.serverNote = serverNote;
+		const [reveal, revealAt] = createSignal<int32>(-1, { equals: false });
+		this.reveal = reveal;
+		this.revealAt = revealAt;
+		const [told, tell] = createSignal<string>("", { equals: false });
+		this.told = told;
+		this.tell = tell;
 	}
 }
 
@@ -179,6 +187,7 @@ export function App(platform: Platform, first: string | null): NeonNode {
 	const [keys, setKeys] = createSignal<string[]>(tabs.keys());
 	const [active, setActive] = createSignal<string>(tabs.active() === null ? "" : tabs.active() as string);
 	const [tabLine, setTabLine] = createSignal<Row>({ spans: [] });
+	const [focusAsked, askFocus] = createSignal<int32>(0);
 	const [drawnGrid, setDrawnGrid] = createSignal<Grid>({ cellWidth: 0, rowHeight: 0 });
 	const [opening, setOpening] = createSignal<boolean>(false);
 	const [openBox, setOpenBox] = createSignal<Box>(NO_BOX);
@@ -202,8 +211,8 @@ export function App(platform: Platform, first: string | null): NeonNode {
 		const item = activeItem();
 		if (item === null) {
 			if (empty !== null) { (empty as ViewHandle).focus(); }
-		} else if ((item as Item).handle !== null) {
-			((item as Item).handle as PaneHandle).focus();
+		} else {
+			askFocus(focusAsked() + 1);
 		}
 	};
 
@@ -214,7 +223,7 @@ export function App(platform: Platform, first: string | null): NeonNode {
 
 	const tell = (message: string): void => {
 		const item = activeItem();
-		if (item !== null && (item as Item).handle !== null) { ((item as Item).handle as PaneHandle).tell(message); }
+		if (item !== null) { (item as Item).tell(message); }
 	};
 
 	const paintTabs = (): void => {
@@ -265,7 +274,6 @@ export function App(platform: Platform, first: string | null): NeonNode {
 		item.stamp = stamp;
 		item.conflict = false;
 		item.overwriteArmed = -1;
-		if (item.handle !== null) { (item.handle as PaneHandle).repaint(); }
 	};
 
 	const checkDisk = (): void => {
@@ -324,18 +332,14 @@ export function App(platform: Platform, first: string | null): NeonNode {
 		if (item === undefined) { return; }
 		const it = item as Item;
 		const inside = Math.min(at, it.editor.doc.length());
-		if (it.handle !== null) {
-			(it.handle as PaneHandle).jumpTo(inside);
-		} else {
-			it.editor.select(single(inside));
-			it.pendingJump = inside;
-		}
+		it.editor.select(single(inside));
+		it.revealAt(inside);
 	};
 
 	const here = (): Spot | null => {
 		const item = activeItem();
-		if (item === null || (item as Item).handle === null) { return null; }
-		return { key: (item as Item).key, at: ((item as Item).handle as PaneHandle).head() };
+		if (item === null) { return null; }
+		return { key: (item as Item).key, at: (item as Item).editor.selections.primaryRange().head };
 	};
 
 	const goTo = (key: string): string | null => {
@@ -630,22 +634,19 @@ export function App(platform: Platform, first: string | null): NeonNode {
 					return <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0, display: active() == item.key ? "flex" : "none" }}>
 						<EditorPane
 							editor={item.editor}
-							path={platform.shown(item.key)}
+							path={accessor((): string => platform.shown(item.key))}
 							syntax={item.syntax}
 							clip={platform.clip}
 							save={(text: string): string | null => stored(item, text)}
 							fail={platform.fail}
 							session={item.session}
-							serverNote={item.serverNote}
+							serverNote={accessor((): string => item.serverNote)}
 							workspace={workspace}
-							handle={(h: PaneHandle): void => {
-								item.handle = h;
-								if (item.pendingJump >= 0) {
-									h.jumpTo(item.pendingJump);
-									item.pendingJump = -1;
-								}
-							}}
-							shown={(): boolean => active() == item.key}
+							active={accessor((): boolean => active() == item.key)}
+							focusAsked={focusAsked}
+							reveal={item.reveal}
+							onRevealed={(): void => { item.revealAt(-1); }}
+							told={item.told}
 						/>
 					</View>;
 				},
