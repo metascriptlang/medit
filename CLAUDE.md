@@ -17,9 +17,9 @@ usual.
   host can drive it later. Only `src/app` touches Neon.
 - `src/model` groups import one way: `core` and `lists` import no other group, `editing` and
   `navigation` build on `core`, `assist` on `core`, `editing` and `lists`, `workspace` on `core`,
-  `lists` and `navigation`. `src/commands` names each command over the model and reaches the app
-  only through its `Context`; its tests build the table from the files they need, so test imports
-  stay one way too.
+  `lists`, `navigation` and `editing`. `src/commands` names each command over the model and
+  reaches the app only through its `Context`; its tests build the table from the files they need,
+  so test imports stay one way too.
 - A file holds up to about 400 code lines, tests not counted; 400-600 needs a reason, such as one
   cohesive data structure, and above 600 it is split. Generated files are exempt.
 - Tests sit inline, `when (testBuild) { import ...; test "<the behaviour, as a sentence>" { ... } }`.
