@@ -23,3 +23,9 @@ export interface Disk {
 	shown: (key: string) => string;
 	inProject: (uri: string) => boolean;
 }
+
+// How a person reads a file a server names by uri: its shown path when it is a project file.
+export function shownUri(disk: Disk, uri: string): string {
+	const key = disk.keyOfUri(uri);
+	return key === null ? uri : disk.shown(key as string);
+}

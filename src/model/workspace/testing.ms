@@ -36,7 +36,11 @@ export class MemoryDisk {
 				return null;
 			},
 			stamps: (keys: string[]): string[] => keys.map((k: string): string => this.stampOf.get(k) ?? ""),
-			files: (): string[] => [],
+			files: (): string[] => {
+				const out: string[] = [];
+				for (const [key, _text] of this.texts) { out.push(key); }
+				return out;
+			},
 			search: (q: Query, openDoc: (key: string) => Document | null): ProjectResults => ({ files: [], matches: 0, limitReached: false }),
 			editorConfigs: (key: string): EditorConfigFile[] => this.configs,
 			keyOf: (shown: string): string => shown,

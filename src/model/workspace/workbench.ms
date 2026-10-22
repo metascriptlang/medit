@@ -39,6 +39,12 @@ export interface BenchEvents {
 	told: (message: string) => void;
 }
 
+// The offset at `column` bytes into `line`, both counted from 0 and kept inside the document.
+export function offsetAt(doc: Document, line: int32, column: int32): int32 {
+	const l = Math.max(0, Math.min(line, doc.lineCount() - 1));
+	return Math.min(doc.lineStart(l) + Math.max(0, column), doc.lineEnd(l));
+}
+
 export function editorFor(key: string, text: string, configs: EditorConfigFile[]): Editor {
 	const editor = new Editor(new Document(text));
 	editor.lineComment = lineCommentOf(key);
@@ -452,8 +458,7 @@ when (testBuild) {
 		fake.drop("a.ms");
 		w.close("b.ms");
 		fake.drop("b.ms");
-		fake.put("d.ms", "delta
-", "1");
+		fake.put("d.ms", "delta\n", "1");
 		const _d = w.goTo("d.ms");
 		w.navigate(true);
 		assert (w.active() as OpenFile).key == "c.ms" && heard.revealed.join(",") == "c.ms@0";
@@ -500,5 +505,11 @@ when (testBuild) {
 		w.closeAt(0);
 		w.closeAt(5);
 		assert w.keys().join(",") == "b.ms,c.ms";
+	}
+
+	test "an offset by line and column stays inside its line and inside the document" {
+		const doc = new Document("ab\ncdef\n");
+		assert offsetAt(doc, 1, 2) == 5 && offsetAt(doc, 1, 9) == 7 && offsetAt(doc, 0, -3) == 0;
+		assert offsetAt(doc, 9, 0) == doc.lineStart(doc.lineCount() - 1) && offsetAt(doc, -1, 1) == 1;
 	}
 }
