@@ -249,7 +249,9 @@ when (testBuild) {
 	import { MockNode, fireEventWith } from "../../../../../../neon/src/render/host";
 	import { Document } from "../../../../model/core/document";
 	import { noWorkspace } from "../../../../model/workspace/workspace";
-	import { HostWrites, mountedOn, textsIn, writeCountingHost } from "../../ui/testing";
+	import { Style } from "../../../../../../neon/src/render/style";
+	import { CARET } from "../../../theme";
+	import { HostWrites, mounted, mountedOn, textsIn, writeCountingHost } from "../../ui/testing";
 
 	function handling(n: MockNode, name: string): MockNode | null {
 		for (const h of n.events) {
@@ -262,11 +264,17 @@ when (testBuild) {
 		return null;
 	}
 
+	function carets(n: MockNode): MockNode[] {
+		const out: MockNode[] = n.style !== null && (n.style as Style).backgroundColor == CARET ? [n] : [];
+		for (const c of n.children) { for (const k of carets(c)) { out.push(k); } }
+		return out;
+	}
+
 	function keyDown(key: string, text: string, ctrl: boolean): NeonEvent {
 		return { ...neonEvent("keydown"), key, text, ctrlKey: ctrl };
 	}
 
-	test "a caret move, a keystroke and a one-line scroll each write only the rows and boxes they change" {
+	test "the caret shows once laid out and follows a move, and a caret move, a keystroke and a one-line scroll each write only the rows and boxes they change" {
 		const lines: string[] = [];
 		for (let i = 0; i < 100; i++) { lines.push(`line ${i}`); }
 		const editor = new Editor(new Document(lines.join("\n")));
@@ -303,12 +311,45 @@ when (testBuild) {
 			d.nodes += writes.nodes;
 			return d;
 		};
+		const caretAt = (left: float64): boolean => {
+			const found = carets(root);
+			return found.length == 1 && (found[0].style as Style).opacity == 1 && (found[0].style as Style).left == left;
+		};
+		assert caretAt(60);
 		const moved = step(keyDown("ArrowRight", "", false));
-		assert moved.spans == 1 && moved.styles == 1 && moved.nodes == 0;
+		assert moved.spans == 1 && moved.styles == 1 && moved.nodes == 0 && caretAt(70);
 		const typed = step(keyDown("x", "x", false));
 		assert typed.spans == 2 && typed.styles == 1 && typed.nodes == 0;
 		const scrolled = step(keyDown("ArrowDown", "", true));
 		assert scrolled.spans == 2 && scrolled.styles == 2 && scrolled.nodes <= 10;
 		assert editor.doc.slice(0, 7) == "lxine 0" && textsIn(root).includes("line 10");
+	}
+
+	test "composed text shows at the caret until it is committed, then it is typed" {
+		const editor = new Editor(new Document("ab\n"));
+		const root = mounted(<EditorPane
+			editor={editor}
+			path={"a.txt"}
+			syntax={null}
+			clip={{ write: (text: string): void => {}, read: (done: (text: string) => void): void => {} }}
+			save={(text: string): string | null => null}
+			fail={(message: string): void => {}}
+			session={null}
+			serverNote={""}
+			workspace={noWorkspace()}
+			active={true}
+			focusAsked={0}
+			reveal={-1}
+			onRevealed={(): void => {}}
+			told={""}
+		/>);
+		const area = handling(root, "onPreedit") as MockNode;
+		fireEventWith(area, "onLayout", { ...neonEvent("layout"), width: 400, height: 200 });
+		fireEventWith(area, "onPreedit", { ...neonEvent("preedit"), text: "ä" });
+		flush();
+		assert textsIn(root).includes("ä") && editor.doc.slice(0, 2) == "ab";
+		fireEventWith(area, "onTextInput", { ...neonEvent("textinput"), text: "ä" });
+		flush();
+		assert !textsIn(root).includes("ä") && editor.doc.slice(0, 4) == "äab";
 	}
 }
