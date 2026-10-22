@@ -46,7 +46,8 @@ export class Session {
 	private open: boolean = true;
 	private shown: () => string;
 	private forget: (s: Session) => void;
-	private watchers: Array<() => void> = [];
+	private watchers: Map<int32, () => void> = new Map<int32, () => void>();
+	private nextWatcher: int32 = 0;
 	private editing: (edits: Edit[], others: int32) => string | null = (edits: Edit[], others: int32): string | null => "nothing applies edits yet";
 
 	constructor(server: Server, name: string, doc: Document, uri: string, languageId: string, shown: () => string, forget: (s: Session) => void) {
@@ -61,10 +62,15 @@ export class Session {
 	}
 
 	changed(): void {
-		for (const w of this.watchers) { w(); }
+		for (const w of this.watchers.values()) { w(); }
 	}
 
-	watch(handler: () => void): void { this.watchers.push(handler); }
+	watch(handler: () => void): () => void {
+		const id = this.nextWatcher;
+		this.nextWatcher += 1;
+		this.watchers.set(id, handler);
+		return (): void => { this.watchers.delete(id); };
+	}
 
 	diagnosed(params: JsonValue): boolean {
 		if (!this.open) { return false; }
@@ -249,6 +255,17 @@ when (testBuild) {
 		server.receive(reply(id, "{\"start\":{\"line\":0,\"character\":4},\"end\":{\"line\":0,\"character\":7}}"));
 		assert got !== null && (got as [int32, int32])[0] == 4 && (got as [int32, int32])[1] == 7;
 		assert s.prepares();
+	}
+
+	test "a watcher hears each change of the session until it lets go" {
+		const [server, wire] = initialized("{\"textDocumentSync\":2}");
+		const s = sessionOn(server, "a");
+		let heard = 0;
+		const stop = s.watch((): void => { heard += 1; });
+		s.changed();
+		stop();
+		s.changed();
+		assert heard == 1;
 	}
 
 	test "signature triggers include the retrigger characters, and a closed session asks nothing" {
