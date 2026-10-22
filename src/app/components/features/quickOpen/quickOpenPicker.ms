@@ -1,7 +1,16 @@
+import { NeonNode } from "../../../../../../neon/src/render/node";
+import { Accessor, createSignal, untrack } from "../../../../../../neon/src/core/signal";
+import { createMemo } from "../../../../../../neon/src/core/memo";
 import { TextSpan } from "../../../../../../neon/src/render/hostTypes";
 import { Style } from "../../../../../../neon/src/render/style";
 import { QuickOpen } from "../../../../model/workspace/quickOpen";
-import { FOREGROUND, MUTED } from "../../../theme";
+import { MenuMove } from "../../../../model/lists/menu";
+import { usePlatform } from "../../../platform";
+import { Box } from "../../ui/overlay";
+import { Grid, useGrid } from "../../ui/grid";
+import { PICKER_ROWS, Picker, pickerBox } from "../../ui/picker";
+import { tracked } from "../../ui/tracked";
+import { FOREGROUND, MUTED, PADDING } from "../../../theme";
 import { Row } from "../../content/lineRow";
 import { cellsOf, clipped } from "../../../../view/cells";
 import { matchedSpans } from "../../content/rowSpans";
@@ -52,7 +61,107 @@ export function switcherColumns(paths: string[]): int32 {
 	return columns;
 }
 
+// A picker's box over a window `width` by `height`: as wide as the window allows and as tall as
+// its rows, leaving room for the field and a few lines of the window.
+export function listedBox(total: int32, width: float64, height: float64, g: Grid): Box {
+	const columns = quickOpenColumns(width, g.cellWidth, PADDING);
+	const rows = g.rowHeight <= 0 ? 1 : Math.max(1, Math.min(PICKER_ROWS, (Math.floor(height / g.rowHeight) as int32) - 4));
+	return pickerBox(columns, total, rows, g.rowHeight, width, g.cellWidth, g.rowHeight);
+}
+
+// The project's files to pick from, the recent tabs first. `onPick` gets the chosen file's key and
+// the 1-based line and column typed after it, when there are.
+export function QuickOpenPicker(props: {
+	recent: Accessor<string[]>;
+	current: Accessor<string | null>;
+	width: Accessor<float64>;
+	height: Accessor<float64>;
+	onPick: (key: string, line: int32 | null, column: int32 | null) => void;
+	onClose: () => void;
+}): NeonNode {
+	const disk = usePlatform().disk;
+	const grid = useGrid();
+	const [seen, see] = createSignal<int32>(0, { equals: false });
+	let changed = (): void => {};
+	const model = new QuickOpen((): void => { changed(); });
+	model.files(disk.files());
+	untrack<void>((): void => {
+		const current = props.current();
+		model.history(props.recent().map((k: string): string => disk.shown(k)), current === null ? null : disk.shown(current as string));
+	});
+	model.show();
+	changed = (): void => { see(0); };
+	const total = createMemo<int32>((): int32 => {
+		seen();
+		return model.rows().length as int32;
+	});
+	const pick = (): void => {
+		const chosen = model.chosen();
+		const line = model.line();
+		const column = model.column();
+		props.onClose();
+		if (chosen !== null) { props.onPick(disk.keyOf(chosen as string), line, column); }
+	};
+	return <Picker
+		placeholder="file"
+		shown={true}
+		box={listedBox(total(), props.width(), props.height(), grid())}
+		count={total()}
+		selected={tracked(seen, (): int32 => model.selected)}
+		row={(k: int32, columns: int32): Row => {
+			seen();
+			return quickOpenRow(model, k, columns);
+		}}
+		onQuery={(text: string): void => { model.query(text); }}
+		onMove={(m: MenuMove): void => { model.move(m); }}
+		onConfirm={pick}
+		onCancel={props.onClose}
+	/>;
+}
+
 when (testBuild) {
+	import { flush } from "../../../../../../neon/src/core/runtime";
+	import { neonEvent } from "../../../../../../neon/src/render/event";
+	import { MockNode, fireEventWith } from "../../../../../../neon/src/render/host";
+	import { NeonEvent } from "../../../../../../neon/src/render/event";
+	import { Platform, PlatformContext } from "../../../platform";
+	import { Clip } from "../../../../commands/index";
+	import { MemoryDisk } from "../../../../model/workspace/testing";
+	import { mounted, textsIn } from "../../ui/testing";
+
+	const NO_CLIP: Clip = { write: (text: string): void => {}, read: (done: (text: string) => void): void => {} };
+
+	function key(k: string): NeonEvent {
+		return { ...neonEvent("keydown"), key: k };
+	}
+
+	test "quick open starts on the open and recent files, finds the others as typed, and a pick gives the key and the line typed" {
+		const fake = new MemoryDisk();
+		for (const k of ["src/a.ms", "src/b.ms", "c.ms"]) { fake.put(k, "", "1"); }
+		const platform: Platform = { disk: fake.disk(), clip: NO_CLIP, fail: (m: string): void => {}, link: null, rootUri: null, processId: null };
+		const picked: string[] = [];
+		let closed = 0;
+		const root = mounted(<PlatformContext value={platform}>
+			<QuickOpenPicker
+				recent={["c.ms"]}
+				current={"src/b.ms"}
+				width={1000}
+				height={400}
+				onPick={(k: string, line: int32 | null, column: int32 | null): void => { picked.push(`${k} ${line ?? -1} ${column ?? -1}`); }}
+				onClose={(): void => { closed += 1; }}
+			/>
+		</PlatformContext>);
+		assert textsIn(root).map((t: string): string => t.trimEnd()).join("|") == "b.ms src|c.ms";
+		const field = root.children[0].children[0] as MockNode;
+		fireEventWith(field, "onChangeText", { ...neonEvent("change"), value: "a.ms:3" });
+		flush();
+		assert textsIn(root)[0].startsWith("a.ms src");
+		fireEventWith(field, "onKeyDown", key("Enter"));
+		assert closed == 1 && picked.join("|") == "src/a.ms 3 -1";
+		fireEventWith(field, "onKeyDown", key("Escape"));
+		assert closed == 2 && picked.length == 1;
+	}
+
 	function textOf(r: Row): string {
 		let out = "";
 		for (const s of r.spans) { out += s.text; }
