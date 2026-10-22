@@ -37,6 +37,8 @@ export function refusalOf(session: Session | null, what: string): string {
 	return s.ready() ? `${s.name} ${what}` : `${s.name} is not ready`;
 }
 
+function nobodyApplies(edits: Edit[], others: int32): string | null { return "nothing applies edits yet"; }
+
 export class Session {
 	readonly name: string;
 	readonly uri: string;
@@ -48,7 +50,7 @@ export class Session {
 	private forget: (s: Session) => void;
 	private watchers: Map<int32, () => void> = new Map<int32, () => void>();
 	private nextWatcher: int32 = 0;
-	private editing: (edits: Edit[], others: int32) => string | null = (edits: Edit[], others: int32): string | null => "nothing applies edits yet";
+	private editing: (edits: Edit[], others: int32) => string | null = nobodyApplies;
 
 	constructor(server: Server, name: string, doc: Document, uri: string, languageId: string, shown: () => string, forget: (s: Session) => void) {
 		this.server = server;
@@ -192,7 +194,12 @@ export class Session {
 
 	// Who applies the edits to this document that the server asks for on its own, or that an
 	// answer to another open document's request carries.
-	applying(handler: (edits: Edit[], others: int32) => string | null): void { this.editing = handler; }
+	applying(handler: (edits: Edit[], others: int32) => string | null): () => void {
+		this.editing = handler;
+		return (): void => {
+			if (this.editing === handler) { this.editing = nobodyApplies; }
+		};
+	}
 
 	prepares(): boolean { return prepares(this.server.requests); }
 
@@ -212,6 +219,12 @@ export class Session {
 when (testBuild) {
 	import { Severity } from "../model/assist/diagnostics";
 	import { initialized, reply, started } from "./testing";
+	import { framed } from "./protocol/rpc";
+
+	function applyEdit(id: int32): string {
+		const edit = `{"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":1}},"newText":"b"}`;
+		return framed(`{"jsonrpc":"2.0","id":${id},"method":"workspace/applyEdit","params":{"edit":{"changes":{"file:///a.ms":[${edit}]}}}}`);
+	}
 
 	function sessionOn(server: Server, text: string): Session {
 		return new Session(server, "msc lsp", new Document(text), "file:///a.ms", "metascript", (): string => "", (s: Session): void => {});
@@ -255,6 +268,20 @@ when (testBuild) {
 		server.receive(reply(id, "{\"start\":{\"line\":0,\"character\":4},\"end\":{\"line\":0,\"character\":7}}"));
 		assert got !== null && (got as [int32, int32])[0] == 4 && (got as [int32, int32])[1] == 7;
 		assert s.prepares();
+	}
+
+	test "edits the server asks for reach the applier until it lets go" {
+		const [server, wire] = initialized("{\"textDocumentSync\":2}");
+		const s = sessionOn(server, "a");
+		let applied = 0;
+		const stop = s.applying((edits: Edit[], others: int32): string | null => {
+			applied += 1;
+			return null;
+		});
+		server.receive(applyEdit(7));
+		stop();
+		server.receive(applyEdit(8));
+		assert applied == 1;
 	}
 
 	test "a watcher hears each change of the session until it lets go" {
