@@ -2,6 +2,7 @@ import { Bias, Document, Edit } from "../core/document";
 import { Editor, mapThrough } from "../core/editor";
 import { backToBoundary, forwardToBoundary, isWordByte } from "../core/motion";
 import { Sel, end, primaryRange, single, span, start } from "../core/selection";
+import { Fold } from "./foldQueries";
 
 const WINDOW: int32 = 64 * 1024;
 const UPPER_A: uint8 = 0x41;
@@ -196,6 +197,34 @@ export function replaceAll(this e: Editor, q: Query, replacement: string): int32
 	return hits.length as int32;
 }
 
+// The matches starting from `from` up to those that end by `to`, as selections, leaving out the
+// ones inside a fold.
+export function shownMatches(this doc: Document, q: Query, from: int32, to: int32, folds: Fold[]): Sel[] {
+	const n = q.text.byteLength;
+	const last = Math.min(doc.length(), to + n);
+	let found: int32[] = [];
+	let here = from;
+	for (const f of folds) {
+		if (f.to <= here || f.from >= last) { continue; }
+		found = found.concat(doc.matchesIn(q, here, f.from));
+		here = f.to;
+	}
+	return found.concat(doc.matchesIn(q, here, last)).map((at: int32): Sel => span(at, at + n));
+}
+
+// Which of `hits` (in order) the selection starting at `at` is on, as "k of n", the first when
+// it is before them all.
+export function matchNote(hits: int32[], at: int32): string {
+	if (hits.length == 0) { return "no match"; }
+	let lo = 0;
+	let hi = hits.length as int32;
+	while (lo < hi) {
+		const mid = (lo + hi) >> 1;
+		if (hits[mid] <= at) { lo = mid + 1; } else { hi = mid; }
+	}
+	return `${Math.max(1, lo)} of ${hits.length}`;
+}
+
 test "a match that straddles a window is found from both directions" {
 	const doc = new Document("x".repeat(WINDOW - 2) + "needle" + "x".repeat(10) + "needle");
 	assert doc.nextMatch(exact("needle"), 0) == WINDOW - 2;
@@ -319,4 +348,19 @@ test "selecting all matches keeps the primary at the first one from the caret" {
 	assert e.selections.primary == 0;
 	assert e.selectAllMatches(exact("z")) == 0;
 	assert e.selections.ranges.length == 3;
+}
+
+test "shown matches leave out those inside a fold and may end past the range" {
+	const doc = new Document("ab ab ab ab");
+	const q = exact("ab");
+	const all = doc.shownMatches(q, 0, 9, []);
+	assert all.length == 4 && all[3].anchor == 9 && all[3].head == 11;
+	const folded = doc.shownMatches(q, 0, 9, [{ from: 2, to: 7 }]);
+	assert folded.length == 2 && folded[0].anchor == 0 && folded[1].anchor == 9;
+	assert doc.shownMatches(q, 3, 3, []).length == 1;
+}
+
+test "the match note counts from one and says when nothing matches" {
+	assert matchNote([], 0) == "no match";
+	assert matchNote([4, 9, 20], 0) == "1 of 3" && matchNote([4, 9, 20], 9) == "2 of 3" && matchNote([4, 9, 20], 30) == "3 of 3";
 }
