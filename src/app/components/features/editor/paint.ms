@@ -27,6 +27,7 @@ import {
 	severityColor,
 } from "../../../theme";
 import { Box } from "../../ui/overlay";
+import { Grid } from "../../ui/grid";
 import { Row } from "../../content/lineRow";
 
 const CARET_WIDTH: float64 = 2;
@@ -34,11 +35,6 @@ const MIN_DIGITS: int32 = 3;
 const GUTTER_GAP: int32 = 3;
 const FOLDED = "▸";
 const OPEN = "▾";
-
-export struct Grid {
-	cellWidth: float64;
-	rowHeight: float64;
-}
 
 export struct Painted {
 	rows: Row[];

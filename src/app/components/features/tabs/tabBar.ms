@@ -6,7 +6,8 @@ import { View } from "../../../../../../neon/src/components/primitives";
 import { TabCell, TabEntry, TabHit, stripLeft, tabAt, tabCells } from "../../../../view/tabStrip";
 import { BACKGROUND, FOREGROUND, MUTED, PANEL } from "../../../theme";
 import { LineRow, Row } from "../../content/lineRow";
-import { cellsOf, clipped } from "../completion/completionMenu";
+import { cellsOf, clipped } from "../../../../view/cells";
+import { useGrid } from "../../ui/grid";
 
 const DIRTY = "●";
 const CLOSE = "×";
@@ -59,25 +60,24 @@ export function tabRow(strip: Strip, entries: TabEntry[], active: int32, width: 
 
 export function TabBar(props: {
 	row: Accessor<Row>;
-	cellWidth: Accessor<float64>;
-	rowHeight: Accessor<float64>;
 	hit: (column: int32) => TabHit | null;
 	activate: (index: int32) => void;
 	close: (index: int32) => void;
 }): NeonNode {
+	const grid = useGrid();
 	let origin = 0.0;
 	return <View
-		style={{ height: props.rowHeight(), backgroundColor: PANEL }}
+		style={{ height: grid().rowHeight, backgroundColor: PANEL }}
 		onLayout={(e: NeonEvent): void => { origin = e.x; }}
 		onPointerDown={(e: NeonEvent): void => {
-			if (props.cellWidth() <= 0) { return; }
-			const found = props.hit(Math.floor((e.x - origin) / props.cellWidth()) as int32);
+			if (grid().cellWidth <= 0) { return; }
+			const found = props.hit(Math.floor((e.x - origin) / grid().cellWidth) as int32);
 			if (found === null) { return; }
 			const h = found as TabHit;
 			if (h.close) { props.close(h.index); } else { props.activate(h.index); }
 		}}
 	>
-		<LineRow row={props.row()} cellWidth={props.cellWidth()} rowHeight={props.rowHeight()} />
+		<LineRow row={props.row()} />
 	</View>;
 }
 
