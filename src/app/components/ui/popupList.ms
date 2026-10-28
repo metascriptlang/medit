@@ -37,7 +37,7 @@ when (testBuild) {
 		const [selected, setSelected] = createSignal<int32>(0);
 		const root = mounted(<PopupList
 			shown={true}
-			box={{ x: 0, y: 0, width: 82, height: 62, color: "" }}
+			box={{ x: 0, y: 0, width: 82, height: 62 }}
 			capacity={3}
 			count={10}
 			selected={selected()}

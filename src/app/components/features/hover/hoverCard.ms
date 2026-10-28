@@ -1,6 +1,5 @@
 import { NeonNode } from "../../../../../../neon/src/render/node";
 import { Accessor } from "../../../../../../neon/src/core/signal";
-import { PANEL } from "../../../theme";
 import { Box, NO_BOX } from "../../ui/overlay";
 import { PopupList } from "../../ui/popupList";
 import { popupSize } from "../../ui/popup";
@@ -22,7 +21,6 @@ export function placed(card: Card, x: float64, rowTop: float64, rowHeight: float
 		y: above >= 0 ? above : rowTop + rowHeight + GAP,
 		width,
 		height,
-		color: PANEL,
 	};
 }
 
@@ -67,7 +65,7 @@ when (testBuild) {
 	}
 
 	test "a hover card shows every row of its card and follows a new card" {
-		const box: Box = { x: 0, y: 0, width: 72, height: 42, color: "" };
+		const box: Box = { x: 0, y: 0, width: 72, height: 42 };
 		const [at, setAt] = createSignal<CardAt | null>({ card: lines(["one", "two"]), box });
 		const root = mounted(<HoverCard at={at()} />);
 		assert textsIn(root).join("|") == "one|two";

@@ -24,20 +24,31 @@ import {
 	selectionStripes,
 } from "../../../../view/frame";
 import { Waits } from "../../../../lsp/providers";
+import { CARET } from "../../../theme";
 import { Box, Overlay } from "../../ui/overlay";
 import { createBlink } from "./blink";
 import { EditorTicks } from "./editorTicks";
-import { caretBox, stripeBox } from "./paint";
+import { ShadeBox, caretBox, stripeBox } from "./paint";
 import { Surface } from "./surface";
 
 const NO_SELS: Sel[] = [];
 
+function sameBox(p: Box, q: Box): boolean {
+	return p.x == q.x && p.y == q.y && p.width == q.width && p.height == q.height;
+}
+
 function sameBoxes(a: Box[], b: Box[]): boolean {
 	if (a.length != b.length) { return false; }
 	for (let i = 0; i < a.length; i++) {
-		const p = a[i];
-		const q = b[i];
-		if (p.x != q.x || p.y != q.y || p.width != q.width || p.height != q.height || p.color != q.color) { return false; }
+		if (!sameBox(a[i], b[i])) { return false; }
+	}
+	return true;
+}
+
+function sameShades(a: ShadeBox[], b: ShadeBox[]): boolean {
+	if (a.length != b.length) { return false; }
+	for (let i = 0; i < a.length; i++) {
+		if (!sameBox(a[i].box, b[i].box) || a[i].color != b[i].color) { return false; }
 	}
 	return true;
 }
@@ -46,16 +57,16 @@ function textX(surface: Surface): float64 {
 	return gutterWidth(surface.doc.lineCount()) * surface.grid().cellWidth;
 }
 
-function boxesOf(surface: Surface, stripes: () => Stripe[]): Accessor<Box[]> {
-	return createMemo<Box[]>((): Box[] => {
+function boxesOf(surface: Surface, stripes: () => Stripe[]): Accessor<ShadeBox[]> {
+	return createMemo<ShadeBox[]>((): ShadeBox[] => {
 		const grid = surface.grid();
 		const x = textX(surface);
-		return stripes().map((s: Stripe): Box => stripeBox(s, x, grid.cellWidth, grid.rowHeight));
-	}, { equals: sameBoxes });
+		return stripes().map((s: Stripe): ShadeBox => stripeBox(s, x, grid.cellWidth, grid.rowHeight));
+	}, { equals: sameShades });
 }
 
-function Boxes(props: { boxes: Accessor<Box[]> }): NeonNode {
-	return ForUnkeyed<Box>({ each: props.boxes, children: (b: Accessor<Box>, index: number): NeonNode => <Overlay box={b()} /> });
+function Boxes(props: { boxes: Accessor<ShadeBox[]> }): NeonNode {
+	return ForUnkeyed<ShadeBox>({ each: props.boxes, children: (b: Accessor<ShadeBox>, index: number): NeonNode => <Overlay box={b().box} color={b().color} /> });
 }
 
 // The brackets around an empty selection's caret.
@@ -126,7 +137,7 @@ export function createCaretBoxes(surface: Surface, ticks: EditorTicks): CaretBox
 		primary: createMemo<Box | null>((): Box | null => {
 			const p = carets().primary;
 			return p === null ? null : box(p as Spot);
-		}, { equals: (a: Box | null, b: Box | null): boolean => a === null || b === null ? a === b : sameBoxes([a as Box], [b as Box]) }),
+		}, { equals: (a: Box | null, b: Box | null): boolean => a === null || b === null ? a === b : sameBox(a as Box, b as Box) }),
 	};
 }
 
@@ -140,7 +151,7 @@ export function CaretLayer(props: { boxes: Accessor<Box[]>; waits?: Waits | null
 			return null;
 		},
 	);
-	return ForUnkeyed<Box>({ each: props.boxes, children: (b: Accessor<Box>, index: number): NeonNode => <Overlay box={b()} shown={blink.on()} /> });
+	return ForUnkeyed<Box>({ each: props.boxes, children: (b: Accessor<Box>, index: number): NeonNode => <Overlay box={b()} color={CARET} shown={blink.on()} /> });
 }
 
 when (testBuild) {

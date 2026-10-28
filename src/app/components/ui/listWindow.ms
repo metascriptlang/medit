@@ -49,7 +49,7 @@ export function ListWindow(props: {
 		const sel = props.selected();
 		if (sel < 0 || sel >= props.count()) { return NO_BOX; }
 		const g = grid();
-		return { x: 0, y: (sel - top()) * g.rowHeight, width: (columns() + 2 * inset()) * g.cellWidth, height: g.rowHeight, color: SELECTION };
+		return { x: 0, y: (sel - top()) * g.rowHeight, width: (columns() + 2 * inset()) * g.cellWidth, height: g.rowHeight };
 	});
 	const press = props.onPress;
 	const slot = (index: number): NeonNode => {
@@ -66,7 +66,7 @@ export function ListWindow(props: {
 		}}
 		onLayout={given === null ? (e: NeonEvent): void => { setWidth(e.width); } : null}
 	>
-		<Overlay box={picked()} shown={picked().width > 0} />
+		<Overlay box={picked()} color={SELECTION} shown={picked().width > 0} />
 		{Repeat({ count: visible, from: accessor((): number => top()), children: slot })}
 	</View>;
 }

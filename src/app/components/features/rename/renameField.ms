@@ -97,7 +97,7 @@ export function RenamePopup(props: {
 		if (at === null) { return kept; }
 		const width = Math.min(area.width, RENAME_COLUMNS * grid.cellWidth);
 		const x = Math.max(0, Math.min((at as Anchor).x, area.width - width));
-		return { x, y: ((at as Anchor).row + 1) * grid.rowHeight, width, height: 0, color: "" };
+		return { x, y: ((at as Anchor).row + 1) * grid.rowHeight, width, height: 0 };
 	});
 	return <RenameField
 		shown={renaming() !== null}

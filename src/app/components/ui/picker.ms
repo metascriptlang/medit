@@ -21,7 +21,7 @@ export const PICKER_ROWS: int32 = 16;
 // tall as `count` rows up to `capacity`.
 export function pickerBox(columns: int32, count: int32, capacity: int32, y: float64, areaWidth: float64, cellWidth: float64, rowHeight: float64): Box {
 	const width = columns * cellWidth + 2 * PADDING;
-	return { x: Math.max(0, (areaWidth - width) / 2), y, width, height: Math.min(count, capacity) * rowHeight, color: PANEL };
+	return { x: Math.max(0, (areaWidth - width) / 2), y, width, height: Math.min(count, capacity) * rowHeight };
 }
 
 // A field over a window of rows. It holds the text typed while it is shown and starts empty each

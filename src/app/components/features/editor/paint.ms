@@ -4,7 +4,6 @@ import { Severity } from "../../../../model/assist/diagnostics";
 import { Piece } from "../../../../view/wrap";
 import { Shade, Spot, Stripe } from "../../../../view/frame";
 import {
-	CARET,
 	BRACKET,
 	CURRENT_LINE,
 	CURRENT_NUMBER,
@@ -22,6 +21,11 @@ import { Box } from "../../ui/overlay";
 import { Row } from "../../content/lineRow";
 
 const CARET_WIDTH: float64 = 2;
+
+export struct ShadeBox {
+	box: Box;
+	color: string;
+}
 
 function styleOf(p: Piece): Style {
 	if (p.hint) { return { color: MUTED }; }
@@ -58,12 +62,12 @@ function shadeColor(shade: Shade): string {
 }
 
 // Where a stripe is drawn over text starting at `textX`.
-export function stripeBox(s: Stripe, textX: float64, cellWidth: float64, rowHeight: float64): Box {
-	return { x: textX + s.cell * cellWidth, y: s.row * rowHeight, width: s.cells * cellWidth, height: rowHeight, color: shadeColor(s.shade) };
+export function stripeBox(s: Stripe, textX: float64, cellWidth: float64, rowHeight: float64): ShadeBox {
+	return { box: { x: textX + s.cell * cellWidth, y: s.row * rowHeight, width: s.cells * cellWidth, height: rowHeight }, color: shadeColor(s.shade) };
 }
 
 export function caretBox(s: Spot, textX: float64, cellWidth: float64, rowHeight: float64): Box {
-	return { x: textX + s.cell * cellWidth, y: s.row * rowHeight, width: CARET_WIDTH, height: rowHeight, color: CARET };
+	return { x: textX + s.cell * cellWidth, y: s.row * rowHeight, width: CARET_WIDTH, height: rowHeight };
 }
 
 when (testBuild) {
@@ -79,10 +83,10 @@ when (testBuild) {
 	}
 
 	test "stripes and carets are placed in cells after the gutter, each shade in its colour" {
-		const b = stripeBox({ row: 2, cell: 3, cells: 4, shade: Shade.Match }, 60, 10, 20);
-		assert b.x == 90 && b.y == 40 && b.width == 40 && b.height == 20 && b.color == MATCH;
+		const m = stripeBox({ row: 2, cell: 3, cells: 4, shade: Shade.Match }, 60, 10, 20);
+		assert m.box.x == 90 && m.box.y == 40 && m.box.width == 40 && m.box.height == 20 && m.color == MATCH;
 		const c = caretBox({ row: 1, cell: 0 }, 60, 10, 20);
-		assert c.x == 60 && c.y == 20 && c.width == CARET_WIDTH && c.color == CARET;
+		assert c.x == 60 && c.y == 20 && c.width == CARET_WIDTH;
 		assert (gutterRow("  1 ▾ ", true).spans[0].style as Style).color == CURRENT_NUMBER;
 	}
 }

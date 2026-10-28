@@ -5,7 +5,6 @@ import { SignatureHelp, SignatureHelper } from "../../../../model/assist/signatu
 import { gutterWidth } from "../../../../view/frame";
 import { CardAt } from "../hover/hoverCard";
 import { Anchor, Surface, anchorOf } from "../editor/surface";
-import { PANEL } from "../../../theme";
 import { Box } from "../../ui/overlay";
 import { Card, Highlight, cardOf } from "../../content/card";
 import { popupSize } from "../../ui/popup";
@@ -53,7 +52,7 @@ function within(b: Box, areaWidth: float64, areaHeight: float64): boolean {
 export function signaturePlaced(card: Card, x: float64, rowTop: float64, rowHeight: float64, cellWidth: float64, areaWidth: float64, areaHeight: float64, menu: Box | null): Box {
 	const [width, height] = popupSize(card.columns, card.rows.length as int32, cellWidth, rowHeight);
 	const left = x + Math.min(0, areaWidth - RIGHT_MARGIN - (x + width));
-	const at = (bx: float64, by: float64): Box => ({ x: bx, y: by, width, height, color: PANEL });
+	const at = (bx: float64, by: float64): Box => ({ x: bx, y: by, width, height });
 	const above = at(left, rowTop - height);
 	const below = at(left, rowTop + rowHeight + GAP);
 	if (within(above, areaWidth, areaHeight) && !overlaps(above, menu)) { return above; }
@@ -147,7 +146,7 @@ when (testBuild) {
 		assert pushed.x == 1000 - 8 - 102;
 		const down = signaturePlaced(card, 100, 20, 20, 10, 1000, 600, null);
 		assert down.y == 50;
-		const menu: Box = { x: 100, y: 0, width: 200, height: 600, color: "" };
+		const menu: Box = { x: 100, y: 0, width: 200, height: 600 };
 		const beside = signaturePlaced(card, 100, 100, 20, 10, 1000, 600, menu);
 		assert beside.x == 310 && beside.y == 0;
 	}

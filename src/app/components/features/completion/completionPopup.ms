@@ -5,7 +5,6 @@ import { Selections, primaryRange } from "../../../../model/core/selection";
 import { Completer } from "../../../../model/assist/completer";
 import { Choice, Completion, queryAt } from "../../../../model/assist/completion";
 import { scrolledTop } from "../../../../view/cells";
-import { PANEL } from "../../../theme";
 import { Box, NO_BOX } from "../../ui/overlay";
 import { Placement, menuPlaced } from "../../ui/popup";
 import { tracked } from "../../ui/tracked";
@@ -75,7 +74,6 @@ export function createCompletionPlace(
 			y: m.above ? Math.max(0, m.box.y + m.box.height - height) : m.box.y,
 			width,
 			height,
-			color: PANEL,
 		};
 		return { card, box };
 	});

@@ -35,7 +35,6 @@ export function menuPlaced(
 			y: above ? row * rowHeight - height : (row + 1) * rowHeight,
 			width,
 			height,
-			color: PANEL,
 		},
 		rows,
 		above,
@@ -85,7 +84,7 @@ when (testBuild) {
 
 	test "a popup shows its content at its box while shown" {
 		const [shown, setShown] = createSignal<boolean>(true);
-		const root = mounted(<Popup shown={shown()} box={{ x: 3, y: 4, width: 50, height: 22, color: "" }}><Text>card</Text></Popup>);
+		const root = mounted(<Popup shown={shown()} box={{ x: 3, y: 4, width: 50, height: 22 }}><Text>card</Text></Popup>);
 		const style = root.children[0].style as Style;
 		assert textsIn(root).join("|") == "card" && style.left == 3 && style.top == 4 && style.height == 22 && style.backgroundColor == PANEL;
 		setShown(false);

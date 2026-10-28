@@ -107,7 +107,7 @@ when (testBuild) {
 		const [top, setTop] = createSignal<int32>(0);
 		const root = mounted(<CompletionMenu
 			shown={true}
-			box={{ x: 0, y: 0, width: 82, height: 42, color: "" }}
+			box={{ x: 0, y: 0, width: 82, height: 42 }}
 			capacity={2}
 			items={items}
 			choices={[{ index: 0, positions: [] }, { index: 1, positions: [] }, { index: 2, positions: [] }]}
