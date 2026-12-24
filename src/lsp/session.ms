@@ -37,7 +37,7 @@ export function refusalOf(session: Session | null, what: string): string {
 	return s.ready() ? `${s.name} ${what}` : `${s.name} is not ready`;
 }
 
-function nobodyApplies(edits: Edit[], others: int32): string | null { return "nothing applies edits yet"; }
+type Applier = (edits: Edit[], others: int32) => string | null;
 
 export class Session {
 	readonly name: string;
@@ -50,7 +50,7 @@ export class Session {
 	private forget: (s: Session) => void;
 	private watchers: Map<int32, () => void> = new Map<int32, () => void>();
 	private nextWatcher: int32 = 0;
-	private editing: (edits: Edit[], others: int32) => string | null = nobodyApplies;
+	private appliers: Applier[] = [];
 
 	constructor(server: Server, name: string, doc: Document, uri: string, languageId: string, shown: () => string, forget: (s: Session) => void) {
 		this.server = server;
@@ -60,7 +60,10 @@ export class Session {
 		this.shown = shown;
 		this.forget = forget;
 		server.open(doc, uri, languageId);
-		server.applyEdits(doc, (edits: Edit[], others: int32): string | null => this.editing(edits, others));
+		server.applyEdits(doc, (edits: Edit[], others: int32): string | null => {
+			const newest = this.appliers.length - 1;
+			return newest < 0 ? "nothing applies edits yet" : this.appliers[newest](edits, others);
+		});
 	}
 
 	changed(): void {
@@ -193,12 +196,10 @@ export class Session {
 	}
 
 	// Who applies the edits to this document that the server asks for on its own, or that an
-	// answer to another open document's request carries.
-	applying(handler: (edits: Edit[], others: int32) => string | null): () => void {
-		this.editing = handler;
-		return (): void => {
-			if (this.editing === handler) { this.editing = nobodyApplies; }
-		};
+	// answer to another open document's request carries: the newest of those that have not let go.
+	applying(handler: Applier): () => void {
+		this.appliers.push(handler);
+		return (): void => { this.appliers = this.appliers.filter((a: Applier): boolean => a !== handler); };
 	}
 
 	prepares(): boolean { return prepares(this.server.requests); }
@@ -282,6 +283,27 @@ when (testBuild) {
 		stop();
 		server.receive(applyEdit(8));
 		assert applied == 1;
+	}
+
+	test "of two appliers the newest gets the server's edits, and the one left still does when either lets go" {
+		const [server, wire] = initialized("{\"textDocumentSync\":2}");
+		const s = sessionOn(server, "a");
+		const got: string[] = [];
+		const applier = (name: string): (() => void) => s.applying((edits: Edit[], others: int32): string | null => {
+			got.push(name);
+			return null;
+		});
+		const stopFirst = applier("first");
+		const stopSecond = applier("second");
+		server.receive(applyEdit(7));
+		stopSecond();
+		server.receive(applyEdit(8));
+		const stopThird = applier("third");
+		stopFirst();
+		server.receive(applyEdit(9));
+		stopThird();
+		server.receive(applyEdit(10));
+		assert got.join(",") == "second,first,third" && wire.last().includes("nothing applies edits yet");
 	}
 
 	test "a watcher hears each change of the session until it lets go" {
