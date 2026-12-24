@@ -73,6 +73,7 @@ const CHUNK: int32 = 4096;
 const STEP_DONE: int32 = 0;
 const STEP_CAPTURE: int32 = 1;
 const FILE_TYPES = ["ms", "cms", "jms", "ems", "wms", "rms"];
+export const HIGHLIGHT_LIMIT: int32 = 512 * 1024;
 
 export function covers(path: string): boolean {
 	const dot = path.lastIndexOf(".");
@@ -310,12 +311,26 @@ export class Syntax {
 	}
 }
 
+// The parser that colours a file, freed by its `close`; none for a type the grammar does not cover
+// or a text longer than `HIGHLIGHT_LIMIT`.
+export function syntaxFor(path: string, doc: Document): Syntax | null {
+	return covers(path) && doc.length() <= HIGHLIGHT_LIMIT ? new Syntax() : null;
+}
+
 test "the grammar covers the MetaScript file types" {
 	assert covers("src/app/app.ms");
 	assert covers("a.b/c.jms");
 	assert !covers("notes.md");
 	assert !covers("Makefile");
 	assert !covers("ms");
+}
+
+test "a covered file has a parser until it is longer than the limit" {
+	const syntax = syntaxFor("a.ms", new Document("let x = 1;"));
+	assert syntax !== null;
+	(syntax as Syntax).close();
+	assert syntaxFor("a.md", new Document("let x = 1;")) === null;
+	assert syntaxFor("a.ms", new Document("x".repeat(HIGHLIGHT_LIMIT + 1))) === null;
 }
 
 test "a capture takes the tone of its longest known name" {

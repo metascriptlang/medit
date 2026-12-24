@@ -1,9 +1,7 @@
 import { Document } from "../core/document";
 import { Editor } from "../core/editor";
 import { single } from "../core/selection";
-import { blockCommentOf, docCommentOf, endsWithNewlineOnSave, lineCommentOf, trimsOnSave } from "../core/language";
-import { guessIndent } from "../editing/indent";
-import { EditorConfigFile, editorConfigFor, indentFor } from "../editing/editorconfig";
+import { editorFor } from "../editing/fileEditor";
 import { OnDisk, onDisk, reloaded } from "../editing/reload";
 import { Disk } from "./disk";
 import { Tabs } from "./tabs";
@@ -43,18 +41,6 @@ export interface BenchEvents {
 export function offsetAt(doc: Document, line: int32, column: int32): int32 {
 	const l = Math.max(0, Math.min(line, doc.lineCount() - 1));
 	return Math.min(doc.lineStart(l) + Math.max(0, column), doc.lineEnd(l));
-}
-
-export function editorFor(key: string, text: string, configs: EditorConfigFile[]): Editor {
-	const editor = new Editor(new Document(text));
-	editor.lineComment = lineCommentOf(key);
-	editor.blockComment = blockCommentOf(key);
-	editor.docComment = docCommentOf(key);
-	const settings = editorConfigFor(configs, key);
-	editor.indent = indentFor(settings, guessIndent(editor.doc));
-	editor.trimOnSave = settings.trimTrailingWhitespace ?? trimsOnSave(key);
-	editor.finalNewlineOnSave = settings.insertFinalNewline ?? endsWithNewlineOnSave(key);
-	return editor;
 }
 
 // The open files and their tabs: loading, saving against what changed on disk, closing, the
@@ -328,7 +314,7 @@ when (testBuild) {
 		assert (w.file("a.ms") as OpenFile).uri == "file:///p/a.ms" && (w.file("a.ms") as OpenFile).editor.doc.text() == "alpha\nbeta\n";
 	}
 
-	test "a new file's editor takes its indent and save rules from the editorconfig, else from its text" {
+	test "a new file's editor takes its indent and save rules from the editorconfig" {
 		const fake = new MemoryDisk();
 		fake.put("x.ms", "a\n\tb\n", "1");
 		fake.configs = [{ dir: "", text: "[*]\nindent_style = space\nindent_size = 2\ninsert_final_newline = false\n" }];
@@ -336,7 +322,6 @@ when (testBuild) {
 		const _o = w.open("x.ms");
 		const e = (w.active() as OpenFile).editor;
 		assert e.indent == "  " && !e.finalNewlineOnSave && e.lineComment == "// ";
-		assert editorFor("y.ms", "a\n\tb\n", []).indent == "\t";
 	}
 
 	test "a save writes the file and takes its new stamp" {

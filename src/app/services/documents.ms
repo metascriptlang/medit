@@ -5,7 +5,7 @@ import { onCleanup } from "../../../../neon/src/core/cleanup";
 import { Editor } from "../../model/core/editor";
 import { acceptLater } from "../../model/core/lateEdits";
 import { OpenFile, Workbench } from "../../model/workspace/workbench";
-import { Syntax, covers } from "../../syntax/syntax";
+import { Syntax, syntaxFor } from "../../syntax/syntax";
 import { Session } from "../../lsp/session";
 import { Away, editsIn } from "../../lsp/workspaceEdit";
 import { createTick } from "../components/ui/tracked";
@@ -13,7 +13,6 @@ import { Platform } from "../platform";
 import { Notices, createNotices } from "./notices";
 import { Servers, createServers } from "./servers";
 
-export const HIGHLIGHT_LIMIT: int32 = 512 * 1024;
 const DISK_POLL_MS: int32 = 1000;
 
 export interface Item {
@@ -30,7 +29,7 @@ export interface Item {
 }
 
 function itemFor(file: OpenFile, session: Session | null, serverNote: string): Item {
-	const syntax = covers(file.key) && file.editor.doc.length() <= HIGHLIGHT_LIMIT ? new Syntax() : null;
+	const syntax = syntaxFor(file.key, file.editor.doc);
 	return createRoot<Item>((dispose: () => void): Item => {
 		const edits = createTick((changed: () => void): () => void => file.editor.watch(changed));
 		const dirty = createMemo<boolean>((): boolean => {
