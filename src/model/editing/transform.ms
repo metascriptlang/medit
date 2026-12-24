@@ -117,7 +117,7 @@ export function sortedLines(lines: string[], ignoreCase: boolean): string[] {
 		else { same.push(line); }
 	}
 	const keys: string[] = [];
-	for (const key of byKey) { keys.push(key); }
+	for (const key of byKey.keys()) { keys.push(key); }
 	keys.sort();
 	const out: string[] = [];
 	for (const key of keys) {

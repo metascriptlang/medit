@@ -31,7 +31,7 @@ export function paletteOf(
 		for (const name of keys.commands()) { hidden.add(name); }
 	}
 	const names: string[] = [];
-	for (const name of table) {
+	for (const name of table.keys()) {
 		if (!hidden.has(name)) { names.push(name); }
 	}
 	return new Palette(names, keymap.firstKeys(), changed);
