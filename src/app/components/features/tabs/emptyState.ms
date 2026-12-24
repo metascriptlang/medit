@@ -7,9 +7,11 @@ import { Show } from "../../../../../../neon/src/macros/ui/flow";
 import { View, ViewHandle } from "../../../../../../neon/src/components/primitives";
 import { Outcome, defaultKeymap } from "../../../../input/keymap";
 import { workspaceCommands } from "../../../../commands/workspaceCommands";
+import { cellsOf } from "../../../../view/cells";
 import { CARET, MUTED } from "../../../theme";
 import { useWorkspace } from "../../../services/workspace";
 import { LineRow } from "../../content/lineRow";
+import { useGrid } from "../../ui/grid";
 
 const HINT = "ctrl+p opens a file · ctrl+shift+t reopens the last one closed";
 
@@ -22,6 +24,7 @@ export function EmptyState(props: {
 	const workspace = useWorkspace();
 	const keymap = defaultKeymap();
 	const commands = workspaceCommands();
+	const grid = useGrid();
 	const [told, setTold] = createSignal<string>("");
 	let area: ViewHandle | null = null;
 	createEffect<string>(
@@ -56,9 +59,13 @@ export function EmptyState(props: {
 		}}
 		onKeyDown={key}
 	>
-		<LineRow row={{ spans: [{ text: HINT, style: { color: MUTED } }] }} />
+		<View style={{ width: cellsOf(HINT) * grid().cellWidth, maxWidth: "100%" }}>
+			<LineRow row={{ spans: [{ text: HINT, style: { color: MUTED } }] }} />
+		</View>
 		<Show when={told().byteLength > 0}>
-			<LineRow row={{ spans: [{ text: told(), style: { color: CARET } }] }} />
+			<View style={{ width: cellsOf(told()) * grid().cellWidth, maxWidth: "100%" }}>
+				<LineRow row={{ spans: [{ text: told(), style: { color: CARET } }] }} />
+			</View>
 		</Show>
 	</View>;
 }
