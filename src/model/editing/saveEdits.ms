@@ -1,4 +1,6 @@
 import { Document, Edit } from "../core/document";
+import { Editor } from "../core/editor";
+import { acceptLater } from "../core/lateEdits";
 
 function isLineBlank(b: int32): boolean { return b == " ".code || b == "\t".code; }
 
@@ -29,6 +31,12 @@ export function savedEdits(doc: Document, trimTrailingWhitespace: boolean, inser
 	}
 	if (tail >= 0) { edits.push({ from: tail, to: doc.length(), text: "\n" }); }
 	return edits;
+}
+
+// The file's text as a save stores it. The editor's save rules are applied to it first, in one undo step.
+export function textToSave(e: Editor): string {
+	const _skipped = acceptLater(e, savedEdits(e.doc, e.trimOnSave, e.finalNewlineOnSave), e.doc.version(), "");
+	return e.doc.fileText();
 }
 
 function saved(text: string, trim: boolean, finalNewline: boolean): string {

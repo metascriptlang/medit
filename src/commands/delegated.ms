@@ -1,6 +1,5 @@
 import { Editor } from "../model/core/editor";
-import { acceptLater } from "../model/core/lateEdits";
-import { savedEdits } from "../model/editing/saveEdits";
+import { textToSave } from "../model/editing/saveEdits";
 import { Seek } from "../model/assist/references";
 import { MenuMove } from "../model/lists/menu";
 import { CommandTable, Context } from "./context";
@@ -8,8 +7,7 @@ import { workspaceCommands } from "./workspaceCommands";
 
 export function addDelegatedCommands(table: CommandTable): void {
 	table.set("save", (e: Editor, cx: Context): void => {
-		const _skipped = acceptLater(e, savedEdits(e.doc, e.trimOnSave, e.finalNewlineOnSave), e.doc.version(), "");
-		if (cx.save(e.doc.fileText()) === null) { e.markSaved(); }
+		if (cx.save(textToSave(e)) === null) { e.markSaved(); }
 	});
 	table.set("find", (e: Editor, cx: Context): void => { cx.findBar(false); });
 	table.set("goToLine", (e: Editor, cx: Context): void => { cx.goToLine(); });

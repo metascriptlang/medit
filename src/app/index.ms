@@ -5,6 +5,7 @@ export { Document } from "../model/core/document";
 export { Editor } from "../model/core/editor";
 export { editorFor } from "../model/editing/fileEditor";
 export { OnDisk, onDisk, reloaded } from "../model/editing/reload";
+export { textToSave } from "../model/editing/saveEdits";
 export { Severity } from "../model/assist/diagnostics";
 export { Workspace } from "../model/workspace/workspace";
 export { Syntax, syntaxFor } from "../syntax/syntax";
@@ -20,7 +21,7 @@ when (testBuild) {
 	import { Style } from "../../../neon/src/render/style";
 	import { View } from "../../../neon/src/components/primitives";
 	import { textsIn } from "./components/ui/testing";
-	import { Clip, DEFAULT_LOOK, Document, Editor, EmbeddedPane, Look, Severity, Syntax, Tone, OnDisk, editorFor, onDisk, reloaded, syntaxFor } from "./index";
+	import { Clip, DEFAULT_LOOK, Document, Editor, EmbeddedPane, Look, Severity, Syntax, Tone, OnDisk, editorFor, onDisk, reloaded, syntaxFor, textToSave } from "./index";
 
 	const NO_CLIP: Clip = { write: (text: string): void => {}, read: (done: (text: string) => void): void => {} };
 
@@ -168,6 +169,19 @@ when (testBuild) {
 		}} />);
 		w.press("ctrl+s");
 		assert saved.join("|") == "ab\r\n" && w.heard.length == 0 && !editor.isDirty();
+	}
+
+	test "an embedder that takes the save key itself stores the text the pane would, and undoes its clean-up in one step" {
+		const editor = editorFor("a.txt", "ab  \r\ncd");
+		const w = new EmbedderWindow(<EmbeddedPane editor={editor} path="a.txt" clip={NO_CLIP} />);
+		w.type("x");
+		w.press("ctrl+s");
+		assert w.heard.join(",") == "ctrl+s" && textToSave(editor) == "xab\r\ncd\r\n";
+		editor.markSaved();
+		flush();
+		assert !editor.isDirty() && w.texts(0).includes("xab");
+		w.press("ctrl+z");
+		assert editor.doc.text() == "xab  \ncd";
 	}
 
 	const LIGHT: Look = {
