@@ -135,6 +135,14 @@ when (testBuild) {
 	import { Document } from "../model/core/document";
 	import { SignatureTrigger } from "../model/assist/signatures";
 	import { SERVES_ALL, initialized } from "./testing";
+	import { Editor } from "../model/core/editor";
+	import { Completer } from "../model/assist/completer";
+	import { SignatureHelper } from "../model/assist/signatures";
+	import { Occurrences } from "../model/assist/occurrences";
+	import { InlayHints } from "../model/assist/inlays";
+	import { Renamer } from "../model/assist/rename";
+	import { References } from "../model/assist/references";
+	import { placesHeld } from "../model/testing";
 
 	class Clock {
 		waiting: int32[] = [];
@@ -200,5 +208,50 @@ when (testBuild) {
 		assert renameProvider(session).prepares();
 		assert referenceProvider(session).refusal(Seek.TypeDefinitions) == "msc lsp does not find type definitions";
 		assert projectSymbolProvider(session).refusal() == "msc lsp does not find symbols across the project";
+	}
+
+	test "questions cancelled before their answer, by the next one or with their pane, leave no place in the text" {
+		const [server, wire] = initialized(SERVES_ALL);
+		const editor = new Editor(new Document("ab(ab)\n"));
+		const doc = editor.doc;
+		const session = new Session(server, "msc lsp", doc, "file:///a.ms", "metascript", (): string => "", (s: Session): void => {});
+		const atOnce: Waits = {
+			wait: (ms: int32, run: () => void): int32 => {
+				run();
+				return -1;
+			},
+			stopWaiting: (timer: int32): void => {},
+		};
+		const quiet = (): void => {};
+		const tell = (m: string): void => {};
+		const completer = new Completer(editor, completionProvider(session), quiet);
+		const signer = new SignatureHelper(editor, signatureProvider(session, atOnce, (): boolean => false), quiet);
+		const occurrences = new Occurrences(editor, occurrenceProvider(session, atOnce), quiet);
+		const hints = new InlayHints(doc, inlayProvider(session, atOnce), tell, quiet);
+		const renamer = new Renamer(editor, renameProvider(session), tell, quiet);
+		const references = new References(editor, referenceProvider(session), tell, quiet, (p: Place): string | null => null, (from: int32, to: int32): void => {});
+		hints.toggle();
+		for (let i = 0; i < 3; i++) {
+			editor.replaceSelections("a");
+			completer.update(null);
+			completer.hide();
+			signer.invoke();
+			occurrences.moved();
+			hints.visible(0, doc.length());
+			renamer.start();
+			references.find(Seek.References);
+		}
+		completer.update(null);
+		completer.dispose();
+		signer.dispose();
+		occurrences.dispose();
+		hints.dispose();
+		renamer.dispose();
+		references.dispose();
+		const count = (method: string): int32 => wire.sent.filter((m: string): boolean => m.includes(`"method":"${method}"`)).length as int32;
+		assert count("textDocument/completion") == 4 && count("textDocument/signatureHelp") == 3 && count("textDocument/documentHighlight") == 3;
+		assert count("textDocument/inlayHint") == 4 && count("textDocument/prepareRename") == 3 && count("textDocument/references") == 3;
+		assert count("$/cancelRequest") == 20;
+		assert placesHeld(doc) == 0;
 	}
 }

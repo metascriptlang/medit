@@ -16,6 +16,11 @@ export interface Provider {
 	triggers: () => string[];
 }
 
+struct Question {
+	id: int32;
+	at: Anchor;
+}
+
 // The completion menu's state. `update` asks the provider for completions at the cursor, or
 // filters the ones it holds while the query only grows from where they were asked; the menu
 // stays open while the cursor stays at the end of the word it completes. Questions run side by
@@ -31,8 +36,7 @@ export class Completer {
 	private at: Anchor | null = null;
 	private initialQuery: string | null = null;
 	private incomplete: boolean = false;
-	private live: Set<int32> = new Set<int32>();
-	private asks: Map<int32, int32> = new Map<int32, int32>();
+	private asks: Map<int32, Question> = new Map<int32, Question>();
 	private shownSeq: int32 = -1;
 	private seq: int32 = 0;
 	private accepted: int32 = 0;
@@ -85,21 +89,21 @@ export class Completer {
 		const seq = this.seq;
 		const at = doc.anchor(head, Bias.Right);
 		const sent = trigger !== null && this.provider.triggers().includes(trigger as string) ? trigger : null;
-		this.live.add(seq);
+		this.asks.set(seq, { id: -1, at });
 		const id = this.provider.ask(head, sent, (items: Completion[], incomplete: boolean): void => {
-			this.answered(seq, at, query, items, incomplete);
+			this.answered(seq, query, items, incomplete);
 		});
-		if (id < 0) { this.answered(seq, at, query, [], false); }
-		else if (this.live.has(seq)) { this.asks.set(seq, id); }
+		if (id < 0) { this.answered(seq, query, [], false); }
+		else if (this.asks.has(seq)) { this.asks.set(seq, { id, at }); }
 	}
 
-	private answered(seq: int32, at: Anchor, query: string | null, items: Completion[], incomplete: boolean): void {
+	private answered(seq: int32, query: string | null, items: Completion[], incomplete: boolean): void {
 		const doc = this.editor.doc;
-		if (!this.live.has(seq)) {
-			doc.release(at);
-			return;
-		}
-		this.settle(seq);
+		const question = this.asks.get(seq);
+		if (question === undefined) { return; }
+		const at = question.at;
+		this.asks.delete(seq);
+		this.cancelBefore(seq);
 		if (this.open && this.shownSeq > seq) {
 			doc.release(at);
 			return;
@@ -107,7 +111,7 @@ export class Completer {
 		const found = items.length > 0 ? items : bufferWords(doc, this.head());
 		if (found.length == 0) {
 			doc.release(at);
-			if (this.live.size == 0) { this.close(); }
+			if (this.asks.size == 0) { this.close(); }
 			this.changed();
 			return;
 		}
@@ -140,23 +144,17 @@ export class Completer {
 		}
 	}
 
-	private settle(seq: int32): void {
-		const older: int32[] = [];
-		for (const s of this.live) {
-			if (s <= seq) { older.push(s); }
-		}
-		for (const s of older) {
-			const id = this.asks.get(s);
-			if (s < seq && id !== undefined) { this.provider.cancel(id as int32); }
+	private cancelBefore(seq: int32): void {
+		for (const [s, question] of this.asks) {
+			if (s >= seq) { continue; }
+			if (question.id >= 0) { this.provider.cancel(question.id); }
+			this.editor.doc.release(question.at);
 			this.asks.delete(s);
-			this.live.delete(s);
 		}
 	}
 
 	hide(): void {
-		for (const [s, id] of this.asks) { this.provider.cancel(id); }
-		this.asks.clear();
-		this.live.clear();
+		this.cancelBefore(this.seq + 1);
 		this.close();
 	}
 
@@ -234,6 +232,7 @@ export class Completer {
 when (testBuild) {
 	import { Document } from "../core/document";
 	import { single } from "../core/selection";
+	import { placesHeld } from "../testing";
 
 	struct Asked {
 		offset: int32;
@@ -391,5 +390,29 @@ when (testBuild) {
 		assert c.items.length == 3;
 		fake.answers[1]({ ...fake.pending[1], resolved: true, documentation: "late" });
 		assert c.items.length == 3 && c.items.filter((i) => i.documentation != "").length == 0;
+	}
+
+	test "a question keeps its place in the text only until it is answered, cancelled, replaced by a newer answer or its pane is gone" {
+		const [e, fake, c] = made("co ", 2);
+		const held = (): int32 => placesHeld(e.doc);
+		c.typed("o");
+		assert held() == 1;
+		fake.asks[0].done([], false);
+		assert held() == 0;
+		c.typed("o");
+		c.hide();
+		assert held() == 0 && fake.cancelled == 1;
+		fake.asks[1].done([item("cobalt", 2, 0, 2)], false);
+		assert held() == 0 && !c.shown();
+		c.typed("o");
+		c.typed("o");
+		c.typed("o");
+		assert held() == 3;
+		fake.asks[3].done([item("cobalt", 2, 0, 2)], true);
+		assert held() == 2 && c.shown() && fake.cancelled == 2;
+		fake.asks[2].done([item("cocoa", 2, 0, 2)], false);
+		assert held() == 2 && c.selectedItem()?.label == "cobalt";
+		c.dispose();
+		assert held() == 0 && fake.cancelled == 3;
 	}
 }
