@@ -3,7 +3,7 @@ export { DEFAULT_LOOK, Look } from "./theme";
 export { Clip } from "../commands/index";
 export { Document } from "../model/core/document";
 export { Editor } from "../model/core/editor";
-export { editorFor } from "../model/editing/fileEditor";
+export { editorBeside, editorFor } from "../model/editing/fileEditor";
 export { OnDisk, onDisk, reloaded } from "../model/editing/reload";
 export { textToSave } from "../model/editing/saveEdits";
 export { Severity } from "../model/assist/diagnostics";
@@ -17,6 +17,8 @@ when (testBuild) {
 	import { Host, HostNode, MockNode, NeonNode, fireEvent, fireEventWith, mockHost, mockNode, render } from "../../../neon/src/render/host";
 	import { flush } from "../../../neon/src/core/runtime";
 	import { createSignal } from "../../../neon/src/core/signal";
+	import { onCleanup } from "../../../neon/src/core/cleanup";
+	import { Show } from "../../../neon/src/macros/ui/flow";
 	import { NeonEvent, neonEvent } from "../../../neon/src/render/event";
 	import { Style } from "../../../neon/src/render/style";
 	import { View } from "../../../neon/src/components/primitives";
@@ -24,7 +26,11 @@ when (testBuild) {
 	import { textsIn } from "./components/ui/testing";
 	import { KeysContext } from "./keys";
 	import { start } from "../model/core/selection";
-	import { Clip, DEFAULT_LOOK, Document, Editor, EmbeddedPane, Look, Severity, Syntax, Tone, OnDisk, editorFor, onDisk, reloaded, syntaxFor, textToSave } from "./index";
+	import { Session } from "../lsp/session";
+	import { framed } from "../lsp/protocol/rpc";
+	import { initialized } from "../lsp/testing";
+	import { placesHeld } from "../model/testing";
+	import { Clip, DEFAULT_LOOK, Document, Editor, EmbeddedPane, Look, Severity, Syntax, Tone, OnDisk, editorBeside, editorFor, onDisk, reloaded, syntaxFor, textToSave } from "./index";
 
 	const NO_CLIP: Clip = { write: (text: string): void => {}, read: (done: (text: string) => void): void => {} };
 
@@ -429,5 +435,169 @@ when (testBuild) {
 		assert found.join(",") == "";
 		const allowed = ["Look", "useLook", "LookContext", "DEFAULT_LOOK", "FADED_ALPHA", "GAP"];
 		assert reached.fromTheme.length > 20 && reached.fromTheme.filter((n: string): boolean => !allowed.includes(n)).join(",") == "";
+	}
+
+	class FilePanes {
+		readonly editors: Map<int32, Editor> = new Map<int32, Editor>();
+		readonly window: EmbedderWindow;
+		private shows: ((on: boolean) => void)[] = [];
+
+		constructor(file: Editor, open: boolean, session: Session | null = null) {
+			const [first, showFirst] = createSignal<boolean>(open);
+			const [second, showSecond] = createSignal<boolean>(open);
+			this.shows = [(on: boolean): void => { showFirst(on); }, (on: boolean): void => { showSecond(on); }];
+			const pane = (index: int32): NeonNode => {
+				const editor = editorBeside(file);
+				this.editors.set(index, editor);
+				onCleanup((): void => { editor.close(); });
+				return <EmbeddedPane editor={editor} path="a.txt" clip={NO_CLIP} session={session} />;
+			};
+			this.window = new EmbedderWindow(<>
+				<View><Show when={first()}>{pane(0)}</Show></View>
+				<View><Show when={second()}>{pane(1)}</Show></View>
+			</>);
+		}
+
+		show(index: int32, on: boolean): void {
+			this.shows[index](on);
+			flush();
+			this.window.layOutAll();
+		}
+
+		press(index: int32, chord: string): void {
+			this.window.focus(this.window.area(index));
+			this.window.press(chord);
+		}
+
+		type(index: int32, text: string): void {
+			this.window.focus(this.window.area(index));
+			this.window.type(text);
+		}
+
+		caret(index: int32): int32 { return (this.editors.get(index) as Editor).selections.ranges[0].head; }
+
+		lines(index: int32): string {
+			return this.window.texts(index).filter((t: string): boolean => t.startsWith("line")).slice(0, 3).join(",");
+		}
+	}
+
+	function numbered(n: int32): string {
+		let text = "";
+		for (let i = 1; i <= n; i++) { text += `line ${i}\n`; }
+		return text;
+	}
+
+	test "two panes on one file each have their own caret and scroll and show each other's edits" {
+		const file = editorFor("a.txt", numbered(60));
+		const p = new FilePanes(file, true);
+		for (const _i of [0, 1]) { p.press(1, "PageDown"); }
+		const below = p.lines(1);
+		assert p.lines(0) == "line 1,line 2,line 3" && below != p.lines(0);
+		p.type(0, "new");
+		p.press(0, "Enter");
+		p.press(0, "Enter");
+		assert file.doc.line(0) == "new" && p.lines(1) == below;
+		p.type(1, "x");
+		const line = file.doc.lineOf(p.caret(1));
+		assert file.doc.line(line).startsWith("x") && file.doc.line(0) == "new" && p.window.texts(1).includes(file.doc.line(line));
+		p.press(1, "ctrl+Home");
+		assert p.lines(1).startsWith("line 1,") && p.window.texts(1).includes("new") && p.caret(0) == 5;
+	}
+
+	test "a file kept with no pane of its own hears every edit, undo, redo and reload of its panes once, and is unsaved or clean right after" {
+		const file = editorFor("a.txt", "ab\n");
+		const heard: string[] = [];
+		const _stop = file.watchText((): void => { heard.push(file.doc.line(0)); });
+		const p = new FilePanes(file, true);
+		const after = (text: string, unsaved: boolean): boolean => {
+			const once = heard.length == 1 && heard[0] == text && file.isDirty() == unsaved;
+			heard.length = 0;
+			return once && p.window.texts(0).includes(text) && p.window.texts(1).includes(text);
+		};
+		p.type(0, "x");
+		assert after("xab", true);
+		p.press(1, "End");
+		p.type(1, "y");
+		assert after("xaby", true);
+		p.press(0, "ctrl+z");
+		assert after("xab", true);
+		p.press(1, "ctrl+z");
+		assert after("ab", false);
+		p.press(1, "ctrl+y");
+		assert after("xab", true);
+		file.markSaved();
+		assert heard.length == 0 && !file.isDirty();
+		reloaded(file, "xabz\n");
+		flush();
+		assert after("xabz", false);
+		p.press(1, "ctrl+z");
+		assert after("xab", true);
+		p.press(0, "ctrl+y");
+		assert after("xabz", false);
+	}
+
+	test "panes of a file close in any order, and what a closed one did is undone and redone from the other and from the file" {
+		for (const closed of [0, 1]) {
+			const left = 1 - closed;
+			const file = editorFor("a.txt", "ab\n");
+			const p = new FilePanes(file, true);
+			p.type(left, "1");
+			p.type(closed, "2");
+			const typed = file.doc.line(0);
+			p.show(closed, false);
+			assert p.window.texts(closed).length == 0 && p.window.texts(left).includes(typed);
+			p.press(left, "ctrl+z");
+			assert file.doc.line(0) == "1ab" && p.window.texts(left).includes("1ab");
+			p.press(left, "ctrl+y");
+			assert file.doc.line(0) == typed;
+			p.show(left, false);
+			assert file.undo() && file.undo() && file.doc.line(0) == "ab" && !file.isDirty();
+			assert file.redo() && file.redo() && file.doc.line(0) == typed;
+		}
+	}
+
+	test "with no pane open the file keeps its unsaved text and history, and a pane opened later undoes a closed one's edit and a reload" {
+		const file = editorFor("a.txt", "ab\ncd\n");
+		const p = new FilePanes(file, false);
+		p.show(0, true);
+		p.type(0, "x");
+		p.show(0, false);
+		assert file.isDirty() && textToSave(file) == "xab\ncd\n";
+		file.markSaved();
+		reloaded(file, "new\nxab\ncd\n");
+		p.show(1, true);
+		assert p.window.texts(1).includes("new") && p.window.texts(1).includes("xab");
+		p.press(1, "ctrl+End");
+		p.press(1, "ctrl+z");
+		assert file.doc.text() == "xab\ncd\n" && file.isDirty() && !p.window.texts(1).includes("new");
+		assert p.caret(1) == file.doc.length();
+		p.press(1, "ctrl+z");
+		assert file.doc.text() == "ab\ncd\n" && p.window.texts(1).includes("ab");
+	}
+
+	test "an edit the language server asks for reaches the pane that is left, whichever closed" {
+		for (const closed of [0, 1]) {
+			const file = editorFor("a.txt", "ab\n");
+			const [server, wire] = initialized("{\"textDocumentSync\":2}");
+			const session = new Session(server, "server", file.doc, "file:///a.txt", "text", (): string => "", (s: Session): void => {});
+			const p = new FilePanes(file, true, session);
+			p.show(closed, false);
+			const edit = `{"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":1}},"newText":"late"}`;
+			server.receive(framed(`{"jsonrpc":"2.0","id":9,"method":"workspace/applyEdit","params":{"edit":{"changes":{"file:///a.txt":[${edit}]}}}}`));
+			flush();
+			assert wire.sent.some((m: string): boolean => m.includes("\"applied\":true")) && p.window.texts(1 - closed).includes("lateb");
+			p.type(1 - closed, "x");
+			assert wire.sent.filter((m: string): boolean => m.includes("didChange")).length == 2;
+		}
+	}
+
+	test "a closed pane leaves none of its places in the text of the file" {
+		const file = editorFor("a.txt", "f {\n\tg\n}\n".repeat(20));
+		const p = new FilePanes(file, false);
+		p.show(0, true);
+		for (const chord of ["ctrl+End", "ctrl+Home", "ctrl+k", "ctrl+0"]) { p.press(0, chord); }
+		assert placesHeld(file.doc) > 40;
+		p.show(0, false);
+		assert placesHeld(file.doc) == 0;
 	}
 }
