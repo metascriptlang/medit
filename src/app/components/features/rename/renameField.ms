@@ -8,7 +8,7 @@ import { Show } from "../../../../../../neon/src/macros/ui/flow";
 import { TextInput, TextInputHandle, TextSelection, View } from "../../../../../../neon/src/components/primitives";
 import { useLook } from "../../../theme";
 import { Renamer, Renaming } from "../../../../model/assist/rename";
-import { fieldStyle } from "../../ui/field";
+import { fieldKeys, fieldStyle } from "../../ui/field";
 import { Box, NO_BOX } from "../../ui/overlay";
 import { tracked } from "../../ui/tracked";
 import { Anchor, Surface, anchorOf } from "../editor/surface";
@@ -41,7 +41,7 @@ export function RenameField(props: {
 				selection={props.selection()}
 				ref={(input: TextInputHandle): void => { onSettled((): Cleanup | null => { input.focus(); return null; }); }}
 				onChangeText={props.changed}
-				onKeyDown={key}
+				onKeyDown={fieldKeys(key)}
 			/>
 		</View>
 	</Show>;

@@ -1,5 +1,8 @@
 import { NeonNode } from "../../../../../neon/src/render/node";
-import { NeonEvent } from "../../../../../neon/src/render/event";
+import { NeonEvent, stopPropagation } from "../../../../../neon/src/render/event";
+import { editCommand } from "../../../../../neon/src/render/editKeys";
+import { targetPlatform } from "../../../../../neon/src/scroll/platform";
+import { printable } from "../../../input/keyRoute";
 import { Accessor } from "../../../../../neon/src/core/signal";
 import { Style } from "../../../../../neon/src/render/style";
 import { TextInput, TextInputHandle } from "../../../../../neon/src/components/primitives";
@@ -15,6 +18,15 @@ export function fieldStyle(look: Look): Style {
 		color: look.foreground,
 		fontSize: look.fontSize,
 		fontFamily: look.fontFamily,
+	};
+}
+
+// A field's key handler that also stops each key the field types or edits with: Neon lets those go
+// on to the nodes above, where they would pass for keys nobody took.
+export function fieldKeys(heard: (e: NeonEvent) => void): (e: NeonEvent) => void {
+	return (e: NeonEvent): void => {
+		heard(e);
+		if (e.isComposing || printable(e.text) || editCommand(targetPlatform(), e) !== null) { e.stopPropagation(); }
 	};
 }
 
@@ -34,6 +46,6 @@ export function Field(props: {
 		placeholderTextColor={look.muted}
 		ref={props.ref}
 		onChangeText={props.onChangeText}
-		onKeyDown={props.onKeyDown}
+		onKeyDown={fieldKeys(props.onKeyDown)}
 	/>;
 }

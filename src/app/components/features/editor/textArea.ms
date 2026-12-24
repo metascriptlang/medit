@@ -95,7 +95,10 @@ export function TextArea(props: {
 		imeRect={{ x: caret().x, y: caret().y, width: surface.grid().cellWidth, height: surface.grid().rowHeight }}
 		onLayout={(e: NeonEvent): void => { props.sized({ width: e.width, height: e.height }); }}
 		onKeyDown={(e: NeonEvent): void => {
-			if (e.isComposing) { return; }
+			if (e.isComposing) {
+				e.stopPropagation();
+				return;
+			}
 			const taken = commands.key({ key: e.key, ctrl: e.ctrlKey, alt: e.altKey, shift: e.shiftKey, meta: e.metaKey }, e.text);
 			if (taken) { e.stopPropagation(); }
 		}}

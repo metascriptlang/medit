@@ -146,8 +146,10 @@ when (testBuild) {
 		assert editor.doc.version() == 0;
 		w.type("x");
 		for (const chord of ["ctrl+k", "ctrl+c", "ctrl+z", "ctrl+f"]) { w.press(chord); }
-		assert w.heard.length == theirs.length;
+		w.type("q");
+		w.press("Backspace");
 		w.press("Escape");
+		assert w.heard.length == theirs.length;
 		w.press("F1");
 		w.search("tab");
 		const listed = w.texts(0).filter((t: string): boolean => t.includes("tab"));
