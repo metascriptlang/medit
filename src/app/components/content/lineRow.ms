@@ -36,7 +36,7 @@ export function LineRow(props: {
 	const grid = useGrid();
 	const look = useLook();
 	return <Text
-		style={{ fontSize: look.fontSize, fontFamily: look.fontFamily, height: grid().rowHeight }}
+		style={{ fontSize: look.fontSize, fontFamily: look.fontFamily, height: grid().rowHeight, top: grid().textTop }}
 		cellWidth={grid().cellWidth}
 		spans={props.row().spans}
 		onPress={props.onPress}

@@ -2,6 +2,7 @@ import { NeonNode } from "../../../../../neon/src/render/node";
 import { Accessor } from "../../../../../neon/src/core/signal";
 import { Text, View } from "../../../../../neon/src/components/primitives";
 import { useLook } from "../../theme";
+import { useGrid } from "../ui/grid";
 import { Box } from "../ui/overlay";
 
 export function Preedit(props: {
@@ -9,6 +10,7 @@ export function Preedit(props: {
 	at: Accessor<Box>;
 	cellWidth: Accessor<float64>;
 }): NeonNode {
+	const grid = useGrid();
 	const look = useLook();
 	return <View
 		style={{
@@ -24,6 +26,7 @@ export function Preedit(props: {
 				fontFamily: look.fontFamily,
 				color: look.foreground,
 				height: props.at().height,
+				top: grid().textTop,
 				textDecorationLine: "underline",
 			}}
 			cellWidth={props.cellWidth()}>

@@ -1,14 +1,19 @@
-import { Accessor } from "../../../../../neon/src/core/signal";
+import { NeonNode } from "../../../../../neon/src/render/node";
+import { NeonEvent } from "../../../../../neon/src/render/event";
+import { Accessor, createSignal } from "../../../../../neon/src/core/signal";
+import { runWithOwner } from "../../../../../neon/src/core/owner";
+import { getOwner } from "../../../../../neon/src/core/runtime";
 import { createContext, useContext } from "../../../../../neon/src/render/context";
 import { PixelRatio } from "../../../../../neon/src/api/pixelRatio";
-import { ViewHandle } from "../../../../../neon/src/components/primitives";
-import { FONT_SIZE } from "../../theme";
+import { View, ViewHandle } from "../../../../../neon/src/components/primitives";
+import { Look, useLook } from "../../theme";
 
 const PROBE = "MMMMMMMMMM";
 
 export struct Grid {
 	cellWidth: float64;
 	rowHeight: float64;
+	textTop: float64;
 }
 
 export interface GridScope {
@@ -21,13 +26,43 @@ export function useGrid(): Accessor<Grid> {
 	return useContext(GridContext).grid;
 }
 
-export function measuredGrid(handle: ViewHandle): Grid {
-	const probe = handle.measureText(PROBE, { fontSize: FONT_SIZE });
+function measuredGrid(handle: ViewHandle, look: Look): Grid {
+	const probe = handle.measureText(PROBE, { fontSize: look.fontSize, fontFamily: look.fontFamily });
 	const ratio = PixelRatio.get();
+	const snapped = (points: float64): float64 => Math.round(points * ratio) / ratio;
+	const rowHeight = snapped(look.lineHeight === null ? probe.height : look.lineHeight as float64);
 	return {
-		cellWidth: Math.round(probe.width / PROBE.length * ratio) / ratio,
-		rowHeight: Math.round(probe.height * ratio) / ratio,
+		cellWidth: snapped(probe.width / PROBE.length),
+		rowHeight,
+		textTop: look.lineHeight === null ? 0 : snapped((rowHeight - probe.height) / 2),
 	};
+}
+
+// Gives its children the cells of the look's font, measured once it is laid out.
+export function CellGrid(props: {
+	onLayout?: ((e: NeonEvent) => void) | null;
+	children: NeonNode;
+}): NeonNode {
+	const look = useLook();
+	const owner = getOwner();
+	const [grid, setGrid] = createSignal<Grid>({ cellWidth: 0, rowHeight: 0 });
+	const heard = props.onLayout;
+	let area: ViewHandle | null = null;
+	return <GridContext value={{ grid }}>
+		<View
+			style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0 }}
+			ref={(handle: ViewHandle): void => { area = handle; }}
+			onLayout={(e: NeonEvent): void => {
+				if (heard !== null) { (heard as (e: NeonEvent) => void)(e); }
+				if (grid().cellWidth == 0 && area !== null) {
+					const measured = runWithOwner<Grid>(owner, (): Grid => measuredGrid(area as ViewHandle, look));
+					if (measured.cellWidth > 0 && measured.rowHeight > 0) { setGrid(measured); }
+				}
+			}}
+		>
+			{props.children}
+		</View>
+	</GridContext>;
 }
 
 export function columnsIn(width: float64, grid: Grid): int32 {
@@ -35,8 +70,6 @@ export function columnsIn(width: float64, grid: Grid): int32 {
 }
 
 when (testBuild) {
-	import { NeonNode } from "../../../../../neon/src/render/node";
-	import { createSignal } from "../../../../../neon/src/core/signal";
 	import { flush } from "../../../../../neon/src/core/runtime";
 	import { HostNode, mockHost, mockNode, mockToString, render } from "../../../../../neon/src/render/host";
 	import { Text } from "../../../../../neon/src/components/primitives";

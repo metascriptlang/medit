@@ -4,7 +4,7 @@ import { useKeyboard, useSafeAreaInsets } from "../../../neon/src/render/environ
 import { createSignal } from "../../../neon/src/core/signal";
 import { createMemo } from "../../../neon/src/core/memo";
 import { Show } from "../../../neon/src/macros/ui/flow";
-import { View, ViewHandle, Void } from "../../../neon/src/components/primitives";
+import { Void } from "../../../neon/src/components/primitives";
 import { Document } from "../model/core/document";
 import { Problem } from "../model/assist/diagnostics";
 import { ProjectSymbol } from "../model/assist/projectSymbols";
@@ -21,7 +21,7 @@ import { Platform, PlatformContext } from "./platform";
 import { Documents, Item } from "./services/documents";
 import { NoticeContext } from "./services/notices";
 import { WorkspaceContext } from "./services/workspace";
-import { Grid, GridContext, measuredGrid } from "./components/ui/grid";
+import { CellGrid } from "./components/ui/grid";
 import { Tab, TabBar } from "./components/features/tabs/tabBar";
 import { EditorStack } from "./components/features/tabs/editorStack";
 import { EmptyState } from "./components/features/tabs/emptyState";
@@ -48,13 +48,11 @@ export function App(platform: Platform, first: string | null): NeonNode {
 	const docs = new Documents(platform, first, focusActive);
 	const bench = docs.bench;
 	const tell = docs.notices.tell;
-	const [grid, setGrid] = createSignal<Grid>({ cellWidth: 0, rowHeight: 0 });
 	const [width, setWidth] = createSignal<float64>(0);
 	const [height, setHeight] = createSignal<float64>(0);
 	const [overlay, setOverlay] = createSignal<Overlay>(Overlay.None);
 	const [searchOpen, setSearchOpen] = createSignal<boolean>(false, { equals: false });
 	const [problemsOpen, setProblemsOpen] = createSignal<boolean>(false, { equals: false });
-	let frame: ViewHandle | null = null;
 
 	const closeOverlay = (): void => {
 		setOverlay(Overlay.None);
@@ -116,20 +114,13 @@ export function App(platform: Platform, first: string | null): NeonNode {
 		paddingBottom: PADDING + Math.max(insets().bottom, keyboard().height),
 		paddingLeft: PADDING + insets().left,
 	}}>
-		<GridContext value={{ grid }}>
 		<PlatformContext value={platform}>
 		<NoticeContext value={docs.notices}>
 		<WorkspaceContext value={workspace}>
-		<View
-			style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0 }}
-			ref={(handle: ViewHandle): void => { frame = handle; }}
+		<CellGrid
 			onLayout={(e: NeonEvent): void => {
 				setWidth(e.width);
 				setHeight(e.height);
-				if (grid().cellWidth == 0 && frame !== null) {
-					const measured = measuredGrid(frame as ViewHandle);
-					if (measured.cellWidth > 0 && measured.rowHeight > 0) { setGrid(measured); }
-				}
 			}}
 		>
 			<TabBar
@@ -190,11 +181,10 @@ export function App(platform: Platform, first: string | null): NeonNode {
 					width={width()}
 				/>
 			</Show>
-		</View>
+		</CellGrid>
 		</WorkspaceContext>
 		</NoticeContext>
 		</PlatformContext>
-		</GridContext>
 	</Void>;
 }
 
