@@ -1,6 +1,6 @@
-import { Project, Target, plistBoolean } from "../ion/tooling/generator/description";
+import { Asset, Project, Target, plistBoolean } from "../ion/tooling/generator/description";
 
-const FONT_ASSETS: Vec<string> = ["assets/JetBrainsMonoNL-Regular.ttf", "assets/JetBrainsMono-OFL.txt"];
+const FONT_ASSETS: Vec<Asset> = ["assets/JetBrainsMonoNL-Regular.ttf", "assets/JetBrainsMono-OFL.txt"];
 
 export const project: Project = {
 	name: "Medic",
