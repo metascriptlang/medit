@@ -4,6 +4,7 @@ import { Selections, sameSelections } from "./selection";
 export struct Step {
 	id: int32;
 	by: int32;
+	atCursors: boolean;
 	edits: Edit[];
 	before: Selections;
 	after: Selections;

@@ -54,3 +54,14 @@ test "a deleted file stays unsaved until it is saved again" {
 	e.markSaved();
 	assert !e.isDirty();
 }
+
+test "a reload told to one editor moves another's caret with its text, and undone there brings the old text back unsaved" {
+	const file = new Editor(new Document("one\ntwo\nthree\n"));
+	const pane = new Editor(file.doc);
+	pane.select(single(10));
+	reloaded(file, "zero\none\ntwo\nthree\n");
+	assert pane.selections.primaryRange().head == 15 && !pane.isDirty();
+	assert pane.undo() && file.doc.text() == "one\ntwo\nthree\n";
+	assert pane.selections.primaryRange().head == 10 && file.isDirty() && pane.isDirty();
+	assert pane.redo() && !file.isDirty();
+}

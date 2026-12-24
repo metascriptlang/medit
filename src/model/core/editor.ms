@@ -1,4 +1,5 @@
 import { Anchor, Bias, Change, Document, Edit, mapOffset } from "./document";
+import { changeUndoneBy } from "./edit";
 import { Step } from "./history";
 import { BlockComment, DocComment } from "./language";
 import {
@@ -53,6 +54,7 @@ export class Editor {
 	private pendingBefore: Selections = single(0);
 	private placedAtBegin: Placed = { selections: single(0), oldest: 0, version: 0 };
 	private group: string = "";
+	private atCursors: boolean = true;
 	private watchers: Map<int32, () => void> = new Map<int32, () => void>();
 	private nextWatcher: int32 = 0;
 
@@ -233,6 +235,7 @@ export class Editor {
 			this.pendingBefore = this.selections;
 			this.placedAtBegin = this.placed();
 			this.group = "";
+			this.atCursors = true;
 		}
 		this.depth += 1;
 	}
@@ -240,6 +243,11 @@ export class Editor {
 	groupAs(name: string): void {
 		if (this.depth == 0) { throw new Error("Editor.groupAs: no transaction is open"); }
 		this.group = name;
+	}
+
+	awayFromCursors(): void {
+		if (this.depth == 0) { throw new Error("Editor.awayFromCursors: no transaction is open"); }
+		this.atCursors = false;
 	}
 
 	end(): void {
@@ -250,6 +258,7 @@ export class Editor {
 		this.doc.history.close({
 			id: this.doc.version(),
 			by: this.id,
+			atCursors: this.atCursors,
 			edits: this.pending,
 			before: this.pendingBefore,
 			after: this.selections,
@@ -329,9 +338,13 @@ export class Editor {
 		const turned = this.doc.history.travel(this.id, back, (e: Edit): Edit => this.doc.splice(e));
 		if (turned === null) { return false; }
 		const step = turned as Step;
-		this.selections = step.after;
-		if (this.oldest >= (step.after.ranges.length as int32)) { this.oldest = 0; }
-		this.keepAutoclosed();
+		if (step.atCursors || step.by == this.id) {
+			this.selections = step.after;
+			if (this.oldest >= (step.after.ranges.length as int32)) { this.oldest = 0; }
+			this.keepAutoclosed();
+		} else {
+			this.follow(step.edits.map(changeUndoneBy));
+		}
 		this.movedFrom(was);
 		this.doc.history.tell();
 		return true;
@@ -708,6 +721,17 @@ test "editors typing in turn undo and redo to the exact earlier texts from any o
 		assert !anyone().canUndo();
 		for (let k = 1; k < texts.length; k++) { assert anyone().redo() && doc.text() == texts[k]; }
 	}
+}
+
+test "an edit made away from its editor's cursors leaves those of the editor that undoes it on their text" {
+	const [a, b] = pairOn("one two three", 0, 8);
+	a.begin();
+	a.awayFromCursors();
+	const _applied = a.change([{ from: 4, to: 7, text: "2" }]);
+	a.end();
+	assert b.selections.ranges[0].head == 6;
+	assert b.undo() && b.doc.text() == "one two three" && b.selections.ranges[0].head == 8;
+	assert a.redo() && a.selections.ranges[0].head == 0 && b.selections.ranges[0].head == 6;
 }
 
 function refusal(run: () => void): string {

@@ -28,6 +28,7 @@ export function acceptLater(e: Editor, edits: Edit[], version: int32, group: str
 	now.sort((a: Edit, b: Edit) => a.from - b.from);
 	e.begin();
 	e.groupAs(group);
+	e.awayFromCursors();
 	const before = e.selections;
 	const applied = e.change(now);
 	e.select({
@@ -66,5 +67,22 @@ when (testBuild) {
 		assert skipped == 1;
 		assert e.doc.text() == "> oNe two" && e.selections.primaryRange().head == 6;
 		assert e.undo() && e.doc.text() == "one two";
+	}
+
+	test "late edits undone from another editor leave its cursor on its text, and a completion's go back to where it was typed" {
+		const e = new Editor(new Document("one two three"));
+		const other = new Editor(e.doc);
+		other.select({ ranges: [cursorAt(8)], primary: 0 });
+		const _a = acceptLater(e, [{ from: 0, to: 3, text: "1" }], e.doc.version(), "");
+		assert other.selections.primaryRange().head == 6;
+		assert other.undo() && other.selections.primaryRange().head == 8;
+		e.select({ ranges: [cursorAt(3)], primary: 0 });
+		e.begin();
+		e.groupAs("completion 1");
+		e.replaceSelections("rous");
+		e.end();
+		const _b = acceptLater(e, [{ from: 13, to: 13, text: "!" }], 2, "completion 1");
+		assert e.doc.text() == "onerous two three!";
+		assert other.undo() && e.doc.text() == "one two three" && other.selections.primaryRange().head == 3;
 	}
 }
