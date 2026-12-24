@@ -33,9 +33,12 @@ MINGW*|MSYS*|CYGWIN*)
 	export PATH
 	;;
 *)
-	. "$EMSDK_DIR/emsdk_env.sh" >/dev/null 2>&1
+	cd "$EMSDK_DIR"
+	. ./emsdk_env.sh >/dev/null 2>&1
+	EMSDK_DIR=$PWD
 	;;
 esac
+command -v emcc >/dev/null || { echo "$EMSDK_DIR/emsdk_env.sh put no emcc on PATH"; exit 1; }
 active="$(cat "$EMSDK_DIR/upstream/emscripten/emscripten-version.txt" 2>/dev/null | tr -d '"')"
 if [ "$active" != "$EMSCRIPTEN_VERSION" ]; then
 	echo "emscripten is $active, .emscripten-version pins $EMSCRIPTEN_VERSION"
