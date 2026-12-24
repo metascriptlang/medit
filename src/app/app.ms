@@ -193,6 +193,8 @@ when (testBuild) {
 	import { neonEvent } from "../../../neon/src/render/event";
 	import { Host, HostNode, MockNode, fireEventWith, mockHost, mockNode, render } from "../../../neon/src/render/host";
 	import { Clip } from "../commands/index";
+	import { framed } from "../lsp/protocol/rpc";
+	import { Link } from "../lsp/session";
 	import { MemoryDisk } from "../model/workspace/testing";
 	import { VEvent } from "../../../neon/src/render/node";
 	import { KeyPlatform } from "../input/keymap";
@@ -240,27 +242,54 @@ when (testBuild) {
 		readonly asked: string[] = [];
 		readonly fake: MemoryDisk = new MemoryDisk();
 		readonly window: VoidWindow;
+		private inbox: string = "";
+		private ready: () => void = (): void => {};
 
 		constructor() {
-			this.fake.put("a.txt", "one\n", "1");
-			this.fake.put("b.txt", "two\n", "1");
+			this.fake.put("a.ms", "one\n", "1");
+			this.fake.put("b.ms", "two\n", "1");
+			this.fake.put("c.ms", "six\n", "1");
 			const search = (q: Query, openDoc: (key: string) => Document | null): ProjectResults => {
 				this.asked.push(q.text);
-				return { files: [{ key: "b.txt", hits: [{ line: 0, from: 1, to: 2, text: "two", textFrom: 0 }] }], matches: 1, limitReached: false };
+				return { files: [{ key: "b.ms", hits: [{ line: 0, from: 1, to: 2, text: "two", textFrom: 0 }] }], matches: 1, limitReached: false };
 			};
-			const platform: Platform = { disk: { ...this.fake.disk(), search }, clip: NO_CLIP, fail: (m: string): void => {}, link: null, rootUri: null, processId: null };
-			this.window = new VoidWindow((host: Host, parent: HostNode, before: HostNode | null): void => { App(platform, "a.txt")(host, parent, before); });
+			const link: Link = {
+				send: (bytes: string): boolean => true,
+				take: (): string => {
+					const bytes = this.inbox;
+					this.inbox = "";
+					return bytes;
+				},
+				ended: (): boolean => false,
+				stop: (): void => {},
+				listen: (ready: () => void): void => { this.ready = ready; },
+			};
+			const platform: Platform = {
+				disk: { ...this.fake.disk(), search },
+				clip: NO_CLIP,
+				fail: (m: string): void => {},
+				link: (command: string): Link | null => link,
+				rootUri: null,
+				processId: null,
+			};
+			this.window = new VoidWindow((host: Host, parent: HostNode, before: HostNode | null): void => { App(platform, "a.ms")(host, parent, before); });
+		}
+
+		serverSays(message: string): void {
+			this.inbox = framed(message);
+			this.ready();
+			flush();
 		}
 	}
 
 	test "quick open from the palette takes the keys, and the file picked takes them next" {
 		const { window, fake } = new AppWindow();
 		window.runFromPalette("quick open");
-		window.type("b.txt");
+		window.type("b.ms");
 		window.press("Enter");
 		window.type("x");
 		window.runFromPalette("save");
-		assert fake.stored.join("|") == "b.txt=xtwo\n", fake.stored.join("|");
+		assert fake.stored.join("|") == "b.ms=xtwo\n", fake.stored.join("|");
 	}
 
 	test "the project search from the palette takes the keys, and the hit opened takes them next" {
@@ -271,7 +300,7 @@ when (testBuild) {
 		window.press("Enter");
 		window.type("x");
 		window.runFromPalette("save");
-		assert asked.join("|") == "w" && fake.stored.join("|") == "b.txt=txwo\n", `${asked.join("|")}; ${fake.stored.join("|")}`;
+		assert asked.join("|") == "w" && fake.stored.join("|") == "b.ms=txwo\n", `${asked.join("|")}; ${fake.stored.join("|")}`;
 	}
 
 	test "the problems panel from the palette takes the keys, and Escape gives them back to the text" {
@@ -281,6 +310,23 @@ when (testBuild) {
 		window.press("Escape");
 		window.type("y");
 		window.runFromPalette("save");
-		assert fake.stored.join("|") == "a.txt=yone\n", fake.stored.join("|");
+		assert fake.stored.join("|") == "a.ms=yone\n", fake.stored.join("|");
+	}
+
+	test "a server's edit of a file that is not open adds its tab behind and leaves quick open the keys" {
+		const app = new AppWindow();
+		const { window, fake } = app;
+		window.runFromPalette("quick open");
+		app.serverSays("{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"workspace/applyEdit\",\"params\":{\"edit\":{\"changes\":{\"file:///p/b.ms\":["
+			+ "{\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":0,\"character\":0}},\"newText\":\"2\"}]}}}}");
+		window.type("c.ms");
+		window.press("Enter");
+		window.type("x");
+		window.runFromPalette("save");
+		for (const _tab of ["b.ms", "a.ms"]) {
+			window.runFromPalette("next tab");
+			window.runFromPalette("save");
+		}
+		assert fake.stored.join("|") == "c.ms=xsix\n|b.ms=2two\n|a.ms=one\n", fake.stored.join("|");
 	}
 }

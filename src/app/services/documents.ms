@@ -67,6 +67,7 @@ export class Documents {
 	readonly active: Accessor<string>;
 	private items: Map<string, Item> = new Map<string, Item>();
 	private leaving: Item[] = [];
+	private listed: () => void = (): void => {};
 	private moved: () => void = (): void => {};
 
 	constructor(platform: Platform, first: string | null, onMoved: () => void) {
@@ -84,6 +85,7 @@ export class Documents {
 				this.items.delete(file.key);
 			},
 			moved: (): void => { this.moved(); },
+			openedBehind: (): void => { this.listed(); },
 			revealed: (file: OpenFile, at: int32): void => { (this.items.get(file.key) as Item).revealAt(at); },
 			told: (message: string): void => { this.notices.tell(message); },
 		}, defaultKeymap([], useKeys()).labels().get("save") as string);
@@ -95,9 +97,12 @@ export class Documents {
 		const [active, setActive] = createSignal<string>(this.activeKey());
 		this.keys = keys;
 		this.active = active;
-		this.moved = (): void => {
+		this.listed = (): void => {
 			setKeys(this.bench.keys());
 			setActive(this.activeKey());
+		};
+		this.moved = (): void => {
+			this.listed();
 			onMoved();
 		};
 		createEffect<string[]>((prev: string[] | null): string[] => keys(), (now: string[], prev: string[] | null): Cleanup | null => {

@@ -33,6 +33,7 @@ export interface BenchEvents {
 	opened: (file: OpenFile) => void;
 	closed: (file: OpenFile) => void;
 	moved: () => void;
+	openedBehind: () => void;
 	revealed: (file: OpenFile, at: int32) => void;
 	told: (message: string) => void;
 }
@@ -110,7 +111,7 @@ export class Workbench {
 			if (failed !== null) { break; }
 			editors.push((this.file(key as string) as OpenFile).editor);
 		}
-		if (editors.length > 0) { this.events.moved(); }
+		if (editors.length > 0) { this.events.openedBehind(); }
 		return failed === null ? Result.ok(editors) : Result.err(failed as string);
 	}
 
@@ -278,12 +279,14 @@ when (testBuild) {
 		closed: string[] = [];
 		revealed: string[] = [];
 		moves: int32 = 0;
+		behind: int32 = 0;
 
 		events(): BenchEvents {
 			return {
 				opened: (file: OpenFile): void => { this.opened.push(file.key); },
 				closed: (file: OpenFile): void => { this.closed.push(file.key); },
 				moved: (): void => { this.moves += 1; },
+				openedBehind: (): void => { this.behind += 1; },
 				revealed: (file: OpenFile, at: int32): void => { this.revealed.push(`${file.key}@${at}`); },
 				told: (message: string): void => { this.told.push(message); },
 			};
@@ -470,7 +473,7 @@ when (testBuild) {
 		const bad = w.openBehind(["file:///elsewhere/x.ms"]);
 		assert !bad.ok;
 		if (!bad.ok) { assert bad.error == "cannot open file:///elsewhere/x.ms"; }
-		assert heard.moves == 2;
+		assert heard.moves == 1 && heard.behind == 1;
 	}
 
 	test "a tab number past the last tab picks the last one, and stepping wraps around" {
