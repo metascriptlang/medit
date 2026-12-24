@@ -72,7 +72,7 @@ export class Formatter {
 		});
 	}
 
-	private stop(): void {
+	stop(): void {
 		if (this.timer >= 0) { this.provider.stopWaiting(this.timer); }
 		this.timer = -1;
 		for (const id of this.asked) { this.provider.cancel(id); }

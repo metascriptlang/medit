@@ -173,6 +173,13 @@ export class SignatureHelper {
 	// Escape and scrolling: hidden until the cursor enters another pair.
 	dismiss(): void { this.hide(Hidden.Escape); }
 
+	dispose(): void {
+		this.stop();
+		this.seq += 1;
+		if (this.last !== null) { this.editor.doc.release(this.last as Anchor); }
+		this.last = null;
+	}
+
 	cycle(forward: boolean): void {
 		if (this.help === null) { return; }
 		const n = (this.help as SignatureHelp).signatures.length as int32;

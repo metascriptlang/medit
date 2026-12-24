@@ -102,6 +102,11 @@ export class CodeActions {
 		else if (!answered) { this.asked = id; }
 	}
 
+	dispose(): void {
+		this.listed = [];
+		this.close();
+	}
+
 	close(): void {
 		if (this.asked >= 0) { this.provider.cancel(this.asked); }
 		this.asked = -1;

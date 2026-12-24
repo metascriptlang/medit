@@ -196,6 +196,12 @@ export class Outline {
 		if (at !== null) { this.editor.select(single(at as int32)); }
 	}
 
+	dispose(): void {
+		this.items = [];
+		this.origin = null;
+		this.close();
+	}
+
 	close(): void {
 		if (this.asked >= 0) {
 			this.provider.cancel(this.asked);

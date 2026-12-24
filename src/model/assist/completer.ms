@@ -36,6 +36,7 @@ export class Completer {
 	private shownSeq: int32 = -1;
 	private seq: int32 = 0;
 	private accepted: int32 = 0;
+	private disposed: boolean = false;
 
 	constructor(editor: Editor, provider: Provider, changed: () => void) {
 		this.editor = editor;
@@ -159,6 +160,11 @@ export class Completer {
 		this.close();
 	}
 
+	dispose(): void {
+		this.hide();
+		this.disposed = true;
+	}
+
 	private close(): void {
 		if (this.at !== null) { this.editor.doc.release(this.at as Anchor); }
 		this.at = null;
@@ -216,6 +222,7 @@ export class Completer {
 		}
 		const editor = this.editor;
 		const _asked = this.provider.resolve(c, (resolved: Completion): void => {
+			if (this.disposed) { return; }
 			const _late = acceptLater(editor, resolved.extra, resolved.extraAt, group);
 			this.changed();
 		});

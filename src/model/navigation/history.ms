@@ -57,6 +57,12 @@ export class NavHistory {
 		return [null, left, into];
 	}
 
+	dispose(): void {
+		for (const h of this.behind.concat(this.ahead)) { this.doc.release(h.at); }
+		this.behind = [];
+		this.ahead = [];
+	}
+
 	private kept(stack: Held[], s: Spot): Held[] {
 		const line = this.doc.lineOf(s.at);
 		const out: Held[] = [];

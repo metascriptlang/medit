@@ -108,6 +108,12 @@ export class Renamer {
 	}
 
 	cancel(): void {
+		const open = this.from !== null;
+		this.dispose();
+		if (open) { this.changed(); }
+	}
+
+	dispose(): void {
 		if (this.asked >= 0) { this.provider.cancel(this.asked); }
 		this.asked = -1;
 		this.seq += 1;
@@ -116,7 +122,6 @@ export class Renamer {
 		this.editor.doc.release(this.to as Anchor);
 		this.from = null;
 		this.to = null;
-		this.changed();
 	}
 
 	private open(from: int32, to: int32, head: int32 | null, tail: int32 | null): void {

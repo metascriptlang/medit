@@ -1,4 +1,5 @@
 import { createEffect } from "../../../../../../neon/src/core/effect";
+import { onCleanup } from "../../../../../../neon/src/core/cleanup";
 import { Cleanup } from "../../../../../../neon/src/core/types";
 import { Editor } from "../../../../model/core/editor";
 import { Bias } from "../../../../model/core/document";
@@ -17,6 +18,7 @@ export interface History {
 export function createHistory(editor: Editor, ticks: EditorTicks, viewport: ViewportState, listing: () => boolean): History {
 	const doc = editor.doc;
 	const history = new NavHistory(doc);
+	onCleanup((): void => { history.dispose(); });
 	let seenAt = editor.selections.primaryRange().head;
 	let seenVersion = doc.version();
 	let seenTop = 0;

@@ -87,14 +87,23 @@ export class Occurrences {
 		this.seq += 1;
 	}
 
-	private replace(found: Occurrence[]): void {
-		if (this.held.length == 0 && found.length == 0) { return; }
-		const doc = this.editor.doc;
+	dispose(): void {
+		this.stop();
+		this.empty();
+	}
+
+	private empty(): void {
 		for (const h of this.held) {
-			doc.release(h.from);
-			doc.release(h.to);
+			this.editor.doc.release(h.from);
+			this.editor.doc.release(h.to);
 		}
 		this.held = [];
+	}
+
+	private replace(found: Occurrence[]): void {
+		if (this.held.length == 0 && found.length == 0) { return; }
+		this.empty();
+		const doc = this.editor.doc;
 		for (const o of found) {
 			const from = Math.max(0, Math.min(o.from, doc.length()));
 			const to = Math.max(from, Math.min(o.to, doc.length()));

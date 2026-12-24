@@ -92,6 +92,7 @@ export function EditorPane(props: EditorPaneProps): NeonNode {
 	const doc = editor.doc;
 	const ancestors = syntax === null ? null : (syntax as Syntax).ancestors(doc);
 	const folds = new Folds(ancestors);
+	onCleanup((): void => { folds.dispose(); });
 	const ticks = createEditorTicks(editor, folds);
 	const notes = createNotes();
 	const highlight = fenceHighlighter();

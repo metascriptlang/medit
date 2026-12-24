@@ -76,6 +76,15 @@ export class Folds {
 		return (): void => { this.watchers.delete(id); };
 	}
 
+	dispose(): void {
+		if (this.doc === null) { return; }
+		for (const k of this.kept) {
+			(this.doc as Document).release(k.from);
+			(this.doc as Document).release(k.to);
+		}
+		this.kept = [];
+	}
+
 	private bind(doc: Document): void {
 		if (this.doc === null) {
 			this.doc = doc;

@@ -197,6 +197,17 @@ export class References {
 
 	close(): void {
 		if (!this.shown()) { return; }
+		this.empty();
+		this.changed();
+	}
+
+	dispose(): void {
+		if (this.asked >= 0) { this.provider.cancel(this.asked); }
+		this.seq += 1;
+		this.empty();
+	}
+
+	private empty(): void {
 		const doc = this.editor.doc;
 		for (const h of this.held) {
 			if (h.from !== null) {
@@ -207,7 +218,6 @@ export class References {
 		this.held = [];
 		this.selected = 0;
 		this.origin = null;
-		this.changed();
 	}
 }
 

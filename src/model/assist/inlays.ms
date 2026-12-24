@@ -131,11 +131,20 @@ export class InlayHints {
 		this.seq += 1;
 	}
 
+	dispose(): void {
+		this.stop();
+		this.empty();
+	}
+
+	private empty(): void {
+		for (const h of this.held) { this.doc.release(h.at); }
+		this.held = [];
+	}
+
 	private replace(found: Inlay[]): void {
 		if (this.held.length == 0 && found.length == 0) { return; }
+		this.empty();
 		const doc = this.doc;
-		for (const h of this.held) { doc.release(h.at); }
-		this.held = [];
 		for (const i of found) {
 			const at = Math.max(0, Math.min(i.at, doc.length()));
 			this.held.push({ at: doc.anchor(at, i.bias), text: i.text, bias: i.bias });
