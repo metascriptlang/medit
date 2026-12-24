@@ -50,7 +50,7 @@ usual.
   `sh scripts/vendorSyntax.sh` re-vendors both and regenerates `src/syntax/highlights.ms`. The C
   runtime does not evaluate query predicates, so `Syntax` evaluates `#any-of?`, `#lua-match?` and
   `#eq?` itself and refuses any other by name.
-- Highlighting stops above `HIGHLIGHT_LIMIT` (`src/app/services/documents.ms`) because parsing runs on the UI
+- Highlighting stops above `HIGHLIGHT_LIMIT` (`src/syntax/syntax.ms`) because parsing runs on the UI
   thread. `syntaxBench`, release, 2026-10-20: a first parse runs at about 10 MB/s; one keystroke's
   reparse took 15 ms at 454 KB of recompiler source and 43-54 ms at 0.9 MB, against 7 ms at 2 MB of
   generated code that parses without errors. The grammar leaves error nodes in recompiler source
@@ -78,6 +78,42 @@ usual.
 - A save trims trailing whitespace and ends the file with one newline, in one undo step, unless an
   `.editorconfig` section says otherwise. The desktop reads every `.editorconfig` from the file's
   directory up to the drive; the web build reads those under the bridge's `--root` only.
+
+## Embedding
+
+Another Neon app imports `src/app/index.ms` and nothing deeper. The index sits in `src/app` because
+the pane draws with Neon, and its test keeps `App`, the pickers, the disk and every platform out of it.
+
+```ms
+import { NeonNode } from "../neon/src/render/node";
+import { onCleanup } from "../neon/src/core/cleanup";
+import { Clip, DEFAULT_LOOK, EmbeddedPane, Syntax, editorFor, syntaxFor } from "../medit/src/app/index";
+
+export function SourcePane(path: string, text: string, clip: Clip): NeonNode {
+	const editor = editorFor(path, text);
+	const syntax = syntaxFor(path, editor.doc);
+	const stop = editor.watchText((): void => { console.log(`${path}: version ${editor.doc.version()}`); });
+	onCleanup((): void => {
+		stop();
+		if (syntax !== null) { (syntax as Syntax).close(); }
+	});
+	return <EmbeddedPane editor={editor} path={path} clip={clip} syntax={syntax} look={{ ...DEFAULT_LOOK, fontFamily: "JetBrains Mono" }} />;
+}
+```
+
+- The pane goes inside a `<Void>` of a native window or a canvas and fills the space its parent gives it.
+  The embedder's `build.ms` needs `globalImports: ["../neon/src/converters"]` and, in `deps`,
+  `neon: "file:../neon"` (or `pulse`, which Neon imports). The parser's C comes with the import.
+- `watchText` calls once per transaction, undo or redo, after the edit, with the cursors and
+  `isDirty()` in place. Edit through the `Editor` (`replaceSelections`, or `begin`, `change`, `end`),
+  never `doc.splice`, which neither undoes nor is heard. A `Document` has one `Editor`: a second one keeps
+  its own undo steps, whose offsets the first one's edits move, and its undo then cuts the wrong text.
+- The pane stops the keys it takes; any other goes on to the nodes above it. Without `workspace` those
+  include the keys of tabs and pickers, without `save` ctrl+s: the embedder then stores
+  `doc.fileText()` and calls `markSaved()`. The keymap binds no Command chord, so on macOS they all go on.
+- A `Look` is read once, at mount. Its font must be monospaced: name a family the app has registered,
+  because the default takes the window's font. `App` draws in `DEFAULT_LOOK`; what the pane draws
+  reads `useLook()`, never the theme's constants.
 
 ## Build and run
 
