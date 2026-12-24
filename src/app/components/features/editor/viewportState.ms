@@ -24,6 +24,7 @@ export interface ViewportState {
 	wrap: Accessor<boolean>;
 	columns: Accessor<int32>;
 	now: () => Viewport;
+	wayBack: () => () => void;
 	frameNow: () => Frame;
 	wrapWidth: () => int32;
 	sized: () => boolean;
@@ -121,6 +122,15 @@ export function createViewport(editor: Editor, folds: Folds, hints: InlayHints, 
 		wrap: wrap.value,
 		columns: createMemo<int32>((): int32 => size.value().columns),
 		now,
+		wayBack: (): (() => void) => {
+			const was = now();
+			const from = doc.lineStart(was.line);
+			const version = doc.version();
+			return (): void => {
+				const at = doc.offsetSince(version, from, Bias.Left);
+				set(at === null ? was : { ...was, line: doc.lineOf(at as int32) });
+			};
+		},
 		frameNow: (): Frame => frameOf(now(), null),
 		wrapWidth,
 		sized: (): boolean => size.now().rows > 0,

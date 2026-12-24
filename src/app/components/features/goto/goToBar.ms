@@ -8,7 +8,6 @@ import { Editor } from "../../../../model/core/editor";
 import { primaryRange, single } from "../../../../model/core/selection";
 import { Folds } from "../../../../model/navigation/folds";
 import { LineTarget, lineTarget, targetLine, targetOffset } from "../../../../model/navigation/goto";
-import { Viewport } from "../../../../view/viewport";
 import { goToHelp } from "../../../../view/status";
 import { EditorTicks } from "../editor/editorTicks";
 import { ViewportState } from "../editor/viewportState";
@@ -33,11 +32,11 @@ export function createGoTo(editor: Editor, folds: Folds, ticks: EditorTicks, vie
 	const doc = editor.doc;
 	const [shown, setShown] = createSignal<boolean>(false);
 	const [query, setQuery] = createSignal<string>("");
-	let from: Viewport | null = null;
+	let back: (() => void) | null = null;
 	let text = "";
 	const target = (typed: string): LineTarget | null => lineTarget(typed, doc.lineOf(editor.selections.primaryRange().head) + 1);
 	const close = (): void => {
-		from = null;
+		back = null;
 		text = "";
 		setQuery("");
 		setShown(false);
@@ -53,7 +52,7 @@ export function createGoTo(editor: Editor, folds: Folds, ticks: EditorTicks, vie
 			return goToHelp(doc, selections, lineTarget(query(), doc.lineOf(selections.primaryRange().head) + 1));
 		}),
 		open: (): void => {
-			from = viewport.now();
+			back = viewport.wayBack();
 			setShown(true);
 		},
 		changed: (typed: string): void => {
@@ -74,7 +73,7 @@ export function createGoTo(editor: Editor, folds: Folds, ticks: EditorTicks, vie
 			viewport.reveal();
 		},
 		cancelled: (): void => {
-			if (from !== null) { viewport.set(from as Viewport); }
+			if (back !== null) { (back as () => void)(); }
 			close();
 		},
 	};
@@ -149,6 +148,13 @@ when (testBuild) {
 		go.cancelled();
 		flush();
 		assert !go.shown() && go.help() === null && viewport.now().line == 0 && focused == 1;
+		viewport.scroll(20);
+		go.open();
+		go.changed("60");
+		new Editor(editor.doc).replaceSelections("new\nnew\n");
+		go.cancelled();
+		assert viewport.now().line == 22;
+		assert editor.undo();
 		go.open();
 		go.changed("60");
 		go.confirmed();

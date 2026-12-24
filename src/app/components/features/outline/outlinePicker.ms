@@ -5,10 +5,10 @@ import { Accessor } from "../../../../../../neon/src/core/signal";
 import { createMemo } from "../../../../../../neon/src/core/memo";
 import { createEffect } from "../../../../../../neon/src/core/effect";
 import { Cleanup } from "../../../../../../neon/src/core/types";
+import { Bias } from "../../../../model/core/document";
 import { Selections, primaryRange } from "../../../../model/core/selection";
 import { Outline, OutlineRow } from "../../../../model/assist/outline";
 import { MenuMove } from "../../../../model/lists/menu";
-import { Viewport } from "../../../../view/viewport";
 import { Box } from "../../ui/overlay";
 import { PICKER_ROWS, Picker, pickerBox } from "../../ui/picker";
 import { tracked } from "../../ui/tracked";
@@ -70,8 +70,9 @@ export function OutlinePopup(props: {
 	const { outline, viewport, surface } = props;
 	const doc = surface.doc;
 	const look = useLook();
-	let from: Viewport | null = null;
+	let back: (() => void) | null = null;
 	let fromHead = -1;
+	let fromVersion = 0;
 	const shown = createMemo<boolean>((): boolean => tracked(props.seen, (): boolean => outline.shown()));
 	createEffect<int32>(
 		(prev: int32 | null): int32 => {
@@ -80,14 +81,15 @@ export function OutlinePopup(props: {
 		},
 		(head: int32, prev: int32 | null): Cleanup | null => {
 			if (!outline.shown()) {
-				from = null;
+				back = null;
 				return null;
 			}
-			if (from === null) {
-				from = viewport.now();
+			if (back === null) {
+				back = viewport.wayBack();
 				fromHead = head;
+				fromVersion = doc.version();
 			}
-			if (head == fromHead) { viewport.set(from as Viewport); }
+			if (head == doc.offsetSince(fromVersion, fromHead, Bias.Right)) { (back as () => void)(); }
 			else { viewport.center(doc.lineOf(head)); }
 			return null;
 		},
@@ -109,7 +111,7 @@ export function OutlinePopup(props: {
 			props.confirmed();
 		}}
 		onCancel={(): void => {
-			if (from !== null) { viewport.set(from as Viewport); }
+			if (back !== null) { (back as () => void)(); }
 			outline.dismiss();
 			props.closed();
 		}}
@@ -117,6 +119,7 @@ export function OutlinePopup(props: {
 }
 
 when (testBuild) {
+	import { single } from "../../../../model/core/selection";
 	import { Editor } from "../../../../model/core/editor";
 	import { Document } from "../../../../model/core/document";
 	import { OutlineItem, SymbolProvider } from "../../../../model/assist/outline";
@@ -203,5 +206,23 @@ when (testBuild) {
 		outline.move(MenuMove.Previous);
 		flush();
 		assert viewport.now().line == 0;
+		outline.close();
+		flush();
+		editor.select(single(editor.doc.lineStart(20)));
+		viewport.scroll(18);
+		outline.open();
+		const twentieth = editor.doc.lineStart(20);
+		answer([{ name: "early", kind: 12, depth: 0, from: twentieth, to: twentieth + 4 }, { name: "late", kind: 12, depth: 0, from: start, to: start + 18 }]);
+		flush();
+		assert viewport.now().line == 18;
+		new Editor(editor.doc).replaceSelections("new\nnew\n");
+		flush();
+		assert viewport.now().line == 20;
+		outline.move(MenuMove.Next);
+		flush();
+		assert viewport.now().line == 47;
+		outline.move(MenuMove.Previous);
+		flush();
+		assert viewport.now().line == 20;
 	}
 }
