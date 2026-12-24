@@ -51,6 +51,7 @@ export function TextArea(props: {
 	const { surface, syntax, session, ticks, viewport, assists, commands, pointer } = props;
 	const doc = surface.doc;
 	const [preedit, setPreedit] = createSignal<string>("");
+	const [focused, setFocused] = createSignal<boolean>(false);
 	const heard = createTick(session === null ? NO_SESSION : (changed: () => void): () => void => (session as Session).watch(changed));
 	const tones = createMemo<Tone[]>((): Tone[] => frameTones(doc, surface.frame(), syntax));
 	const marks = createMemo<Mark[]>((): Mark[] => {
@@ -98,6 +99,8 @@ export function TextArea(props: {
 			const taken = commands.key({ key: e.key, ctrl: e.ctrlKey, alt: e.altKey, shift: e.shiftKey, meta: e.metaKey }, e.text);
 			if (taken) { e.stopPropagation(); }
 		}}
+		onFocus={(e: NeonEvent): void => { setFocused(true); }}
+		onBlur={(e: NeonEvent): void => { setFocused(false); }}
 		onKeyUp={(e: NeonEvent): void => { props.keyUp(e.ctrlKey); }}
 		onTextInput={(e: NeonEvent): void => {
 			setPreedit("");
@@ -119,7 +122,7 @@ export function TextArea(props: {
 			/>
 			<TextRows doc={doc} frame={surface.frame()} tones={tones()} marks={marks()} />
 		</View>
-		<CaretLayer boxes={carets.shown()} />
+		<CaretLayer boxes={carets.shown()} blinking={focused()} />
 		<Show when={preedit() != ""}>
 			<Preedit text={preedit()} at={caret()} cellWidth={surface.grid().cellWidth} />
 		</Show>

@@ -142,14 +142,17 @@ export function createCaretBoxes(surface: Surface, ticks: EditorTicks): CaretBox
 	};
 }
 
-// The carets, blinking, shown at once wherever they move.
-export function CaretLayer(props: { boxes: Accessor<Box[]>; waits?: Waits | null }): NeonNode {
+// The carets, shown at once wherever they move, and steady while not `blinking`.
+export function CaretLayer(props: { boxes: Accessor<Box[]>; blinking: Accessor<boolean>; waits?: Waits | null }): NeonNode {
 	const blink = createBlink(props.waits);
 	const look = useLook();
-	createEffect<Box[]>(
-		(prev: Box[] | null): Box[] => props.boxes(),
-		(now: Box[], prev: Box[] | null): Cleanup | null => {
-			blink.restart();
+	createEffect<boolean>(
+		(prev: boolean | null): boolean => {
+			props.boxes();
+			return props.blinking();
+		},
+		(on: boolean, prev: boolean | null): Cleanup | null => {
+			if (on) { blink.restart(); } else { blink.hold(); }
 			return null;
 		},
 	);
@@ -214,7 +217,7 @@ line three
 		const writes = new HostWrites();
 		const root = mountedOn(writeCountingHost(writes), <View>
 			<TextShades surface={surface} ticks={ticks} occurrences={occurrences} occurrencesSeen={seen()} matching={NO_QUERY} />
-			<CaretLayer boxes={carets.shown()} waits={waits} />
+			<CaretLayer boxes={carets.shown()} blinking={true} waits={waits} />
 		</View>);
 		flush();
 		const mounted = writes.total();
