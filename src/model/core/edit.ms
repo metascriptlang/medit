@@ -9,3 +9,11 @@ export struct Change {
 	removed: int32;
 	inserted: int32;
 }
+
+export function changeUndoneBy(undoing: Edit): Change {
+	return {
+		from: undoing.from,
+		removed: undoing.text.byteLength,
+		inserted: undoing.to - undoing.from,
+	};
+}

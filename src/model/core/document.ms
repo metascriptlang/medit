@@ -1,5 +1,6 @@
 import { Rope } from "../../text/rope";
 import { Change, Edit } from "./edit";
+import { History } from "./history";
 
 export { Change, Edit } from "./edit";
 
@@ -62,6 +63,7 @@ export function mapOffset(offset: int32, change: Change, bias: Bias): int32 {
 const BOM = "﻿";
 
 export class Document {
+	readonly history: History = new History();
 	private rope: Rope;
 	private crlf: boolean;
 	private bom: boolean;

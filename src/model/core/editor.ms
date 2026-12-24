@@ -1,4 +1,5 @@
 import { Anchor, Bias, Change, Document, Edit, mapOffset } from "./document";
+import { Step } from "./history";
 import { BlockComment, DocComment } from "./language";
 import {
 	Sel,
@@ -11,13 +12,6 @@ import {
 } from "./selection";
 
 const SELECTION_HISTORY: int32 = 1024;
-
-export struct Step {
-	id: int32;
-	edits: Edit[];
-	before: Selections;
-	after: Selections;
-}
 
 struct Placed {
 	selections: Selections;
@@ -40,6 +34,7 @@ export function mapThrough(offset: int32, changes: Span<Change>, bias: Bias): in
 
 export class Editor {
 	doc: Document;
+	private id: int32 = 0;
 	selections: Selections = single(0);
 	private oldest: int32 = 0;
 	private placedBefore: Vec<Placed> = [];
@@ -53,21 +48,47 @@ export class Editor {
 	finalNewlineOnSave: boolean = true;
 	private autoclosed: Autoclosed[] = [];
 	wordwiseNext: Selections | null = null;
-	private undos: Vec<Step> = [];
-	private redos: Vec<Step> = [];
 	private depth: int32 = 0;
 	private pending: Edit[] = [];
 	private pendingBefore: Selections = single(0);
 	private placedAtBegin: Placed = { selections: single(0), oldest: 0, version: 0 };
 	private group: string = "";
-	private lastGroup: string = "";
-	private steps: int32 = 0;
-	private savedStep: int32 = 0;
 	private watchers: Map<int32, () => void> = new Map<int32, () => void>();
 	private nextWatcher: int32 = 0;
 
 	constructor(doc: Document) {
 		this.doc = doc;
+		this.id = doc.history.join({
+			follow: (changes: Change[]): void => { this.follow(changes); },
+			changed: (): void => { this.changed(); },
+		});
+	}
+
+	close(): void {
+		this.doc.history.refuseOpen("close");
+		for (const r of this.autoclosed) {
+			this.doc.release(r.from);
+			this.doc.release(r.to);
+		}
+		this.autoclosed = [];
+		this.doc.history.leave(this.id);
+	}
+
+	private follow(changes: Change[]): void {
+		const wordwise = this.wordwiseNext !== null
+			&& this.selections.sameSelections(this.wordwiseNext as Selections);
+		const ranges = this.selections.ranges.map((s: Sel): Sel => {
+			const from = mapThrough(s.start(), changes, Bias.Right);
+			const to = s.isEmpty() ? from : Math.max(from, mapThrough(s.end(), changes, Bias.Left));
+			const forward = s.anchor <= s.head;
+			return { anchor: forward ? from : to, head: forward ? to : from, goal: s.goal };
+		});
+		const moved: Selections = { ranges, primary: this.selections.primary };
+		const [kept, oldest] = moved.normalizedKeeping(this.oldest);
+		this.selections = kept;
+		this.oldest = oldest;
+		if (wordwise) { this.wordwiseNext = kept; }
+		this.keepAutoclosed();
 	}
 
 	watch(handler: () => void): () => void {
@@ -91,6 +112,7 @@ export class Editor {
 	}
 
 	select(next: Selections): void {
+		if (this.depth == 0) { this.doc.history.refuseOpen("select"); }
 		for (const s of next.ranges) {
 			if (s.start() < 0 || s.end() > this.doc.length()) {
 				throw new Error(
@@ -136,7 +158,7 @@ export class Editor {
 	}
 
 	private travelPlaces(ref from: Vec<Placed>, ref into: Vec<Placed>): boolean {
-		if (this.depth > 0) { throw new Error("Editor.undoSelection: a transaction is open"); }
+		this.doc.history.refuseOpen("undoSelection");
 		while (from.length > 0) {
 			const p = from.pop();
 			const ranges: Sel[] = [];
@@ -206,6 +228,7 @@ export class Editor {
 
 	begin(): void {
 		if (this.depth == 0) {
+			this.doc.history.open(this.id);
 			this.pending = [];
 			this.pendingBefore = this.selections;
 			this.placedAtBegin = this.placed();
@@ -224,27 +247,14 @@ export class Editor {
 		this.depth -= 1;
 		if (this.depth > 0) { return; }
 		this.movedFrom(this.placedAtBegin);
-		if (this.pending.length > 0) { this.recordStep(); }
-		this.changed();
-	}
-
-	private recordStep(): void {
-		const last = this.undos.length - 1;
-		if (this.group != "" && this.group == this.lastGroup && last >= 0 &&
-			this.undos[last].after.sameSelections(this.pendingBefore)) {
-			for (const e of this.pending) { this.undos[last].edits.push(e); }
-			this.undos[last].after = this.selections;
-		} else {
-			this.steps += 1;
-			this.undos.push({
-				id: this.steps,
-				edits: this.pending,
-				before: this.pendingBefore,
-				after: this.selections,
-			});
-		}
-		this.lastGroup = this.group;
-		this.redos = [];
+		this.doc.history.close({
+			id: this.doc.version(),
+			by: this.id,
+			edits: this.pending,
+			before: this.pendingBefore,
+			after: this.selections,
+		}, this.group);
+		if (this.pending.length > 0) { this.doc.history.tell(); } else { this.changed(); }
 	}
 
 	change(edits: Readonly<Span<Edit>>): Change[] {
@@ -298,44 +308,32 @@ export class Editor {
 		this.replaceEach(texts);
 	}
 
-	private topStep(): int32 {
-		return this.undos.length == 0 ? 0 : this.undos[this.undos.length - 1].id;
-	}
-
 	markSaved(): void {
-		this.savedStep = this.topStep();
-		this.lastGroup = "";
-		this.changed();
+		this.doc.history.markSaved();
+		this.doc.history.tell();
 	}
 
 	markUnsaved(): void {
-		this.savedStep = -1;
-		this.changed();
+		this.doc.history.markUnsaved();
+		this.doc.history.tell();
 	}
 
-	isDirty(): boolean { return this.topStep() != this.savedStep; }
+	isDirty(): boolean { return this.doc.history.isDirty(); }
+	canUndo(): boolean { return this.doc.history.canUndo(); }
+	canRedo(): boolean { return this.doc.history.canRedo(); }
+	undo(): boolean { return this.travel(true); }
+	redo(): boolean { return this.travel(false); }
 
-	canUndo(): boolean { return this.undos.length > 0; }
-	canRedo(): boolean { return this.redos.length > 0; }
-	undo(): boolean { return this.travel(this.undos, this.redos, "undo"); }
-	redo(): boolean { return this.travel(this.redos, this.undos, "redo"); }
-
-	private travel(ref from: Vec<Step>, ref into: Vec<Step>, who: string): boolean {
-		if (this.depth > 0) { throw new Error(`Editor.${who}: a transaction is open`); }
-		if (from.length == 0) { return false; }
-		const step = from.pop();
+	private travel(back: boolean): boolean {
 		const was = this.placed();
-		const inverses: Edit[] = [];
-		for (let i = step.edits.length - 1; i >= 0; i--) {
-			inverses.push(this.doc.splice(step.edits[i]));
-		}
-		into.push({ id: step.id, edits: inverses, before: step.after, after: step.before });
-		this.selections = step.before;
-		if (this.oldest >= (step.before.ranges.length as int32)) { this.oldest = 0; }
+		const turned = this.doc.history.travel(this.id, back, (e: Edit): Edit => this.doc.splice(e));
+		if (turned === null) { return false; }
+		const step = turned as Step;
+		this.selections = step.after;
+		if (this.oldest >= (step.after.ranges.length as int32)) { this.oldest = 0; }
 		this.keepAutoclosed();
 		this.movedFrom(was);
-		this.lastGroup = "";
-		this.changed();
+		this.doc.history.tell();
 		return true;
 	}
 }
@@ -586,4 +584,202 @@ test "edits at several places shift by what came before" {
 	assert e.doc.text() == "034abc567Z9";
 	assert applied[1].from == 3;
 	assert mapThrough(9, applied, Bias.Left) == 10;
+}
+
+function pairOn(text: string, a: int32, b: int32): [Editor, Editor] {
+	const doc = new Document(text);
+	const first = new Editor(doc);
+	const second = new Editor(doc);
+	first.select(single(a));
+	second.select(single(b));
+	return [first, second];
+}
+
+test "undo from either of two editors gives the text before the newest edit, and redo puts it back" {
+	const [a, b] = pairOn("abc", 3, 0);
+	typed(a, "A");
+	typed(b, "BB");
+	assert a.doc.text() == "BBabcA";
+	assert a.undo() && a.doc.text() == "abcA" && a.selections.ranges[0].head == 0;
+	assert b.undo() && a.doc.text() == "abc" && !a.canUndo() && !b.canUndo();
+	assert a.redo() && a.doc.text() == "abcA";
+	assert a.redo() && a.doc.text() == "BBabcA" && !b.canRedo();
+	assert b.undo();
+	typed(b, "!");
+	assert !a.redo() && a.doc.text() == "!abcA";
+	assert a.undo() && b.undo() && a.doc.text() == "abc";
+}
+
+test "typing stays one step when another editor moves its cursor, and ends when it edits" {
+	const [a, b] = pairOn("..", 0, 2);
+	typed(a, "a");
+	b.select(single(0));
+	typed(a, "b");
+	b.select(single(4));
+	typed(b, "X");
+	typed(a, "c");
+	assert a.doc.text() == "abc..X";
+	assert b.undo() && a.doc.text() == "ab..X";
+	assert b.undo() && a.doc.text() == "ab..";
+	assert b.undo() && a.doc.text() == "..";
+}
+
+test "another editor's cursors stay on their text through an edit, its undo and its redo" {
+	const [a, b] = pairOn("one two three", 4, 0);
+	const beside = (ranges: Sel[], text: string): string => {
+		b.select({ ranges, primary: 0 });
+		a.select({ ranges: [span(4, 7)], primary: 0 });
+		a.replaceSelections(text);
+		const at = (): string => b.selections.ranges.map((s: Sel): string => `${s.anchor}-${s.head}`).join(" ");
+		const edited = at();
+		assert a.undo();
+		const undone = at();
+		assert a.redo();
+		const redone = at();
+		assert a.undo() && a.doc.text() == "one two three";
+		return `${edited} | ${undone} | ${redone}`;
+	};
+	assert beside([cursorAt(2), cursorAt(9)], "2") == "2-2 7-7 | 2-2 9-9 | 2-2 7-7";
+	assert beside([span(0, 3), span(12, 8)], "2") == "0-3 10-6 | 0-3 12-8 | 0-3 10-6";
+	assert beside([span(0, 13)], "2") == "0-11 | 0-13 | 0-11";
+	assert beside([span(2, 6), span(9, 7)], "2") == "2-4 7-5 | 2-4 9-7 | 2-4 7-5";
+	a.select({ ranges: [cursorAt(4), cursorAt(7)], primary: 0 });
+	b.select({ ranges: [span(4, 7)], primary: 0 });
+	a.replaceSelections("_");
+	assert a.doc.text() == "one _two_ three" && b.selections.ranges[0].anchor == 5 && b.selections.ranges[0].head == 8;
+	b.select(single(5));
+	a.select(single(5));
+	a.replaceSelections("new");
+	assert b.selections.ranges[0].head == 8;
+}
+
+test "an edit that replaces more places than the document's log holds keeps the other editor's cursors" {
+	const [a, b] = pairOn("ab ".repeat(400), 0, 1100);
+	const edits: Edit[] = [];
+	for (let i = 0; i < 400; i++) { edits.push({ from: i * 3, to: i * 3 + 2, text: "abcd" }); }
+	a.begin();
+	const _applied = a.change(edits);
+	a.end();
+	assert b.doc.changesSince(0) === null && b.selections.ranges[0].head == 366 * 5 + 4;
+}
+
+test "what one editor saves, edits or marks unsaved is so in the other, and each hears it" {
+	const [a, b] = pairOn("ab", 0, 2);
+	let moves = 0;
+	const texts: string[] = [];
+	const _all = b.watch((): void => { moves += 1; });
+	const _text = b.watchText((): void => { texts.push(`${b.doc.text()} ${b.selections.ranges[0].head} ${b.isDirty()}`); });
+	typed(a, "x");
+	assert texts.join("|") == "xab 3 true" && moves == 1;
+	a.select(single(2));
+	assert moves == 1;
+	a.markSaved();
+	assert !b.isDirty() && moves == 2 && texts.length == 1;
+	typed(b, "y");
+	assert a.isDirty();
+	assert a.undo() && !a.isDirty() && !b.isDirty();
+	assert texts.join("|") == "xab 3 true|xaby 4 true|xab 3 false";
+	b.markUnsaved();
+	assert a.isDirty();
+}
+
+test "editors typing in turn undo and redo to the exact earlier texts from any of them" {
+	let seed = 12345;
+	const below = (n: int32): int32 => {
+		seed = ((seed as int64 * 1103515245 + 12345) & 0x7fffffff) as int32;
+		return (seed >> 8) % n;
+	};
+	for (let run = 0; run < 200; run++) {
+		const doc = new Document("line one\nline two\nthree\n");
+		const editors: Editor[] = [];
+		for (let i = 0; i < 2 + run % 2; i++) { editors.push(new Editor(doc)); }
+		const anyone = (): Editor => editors[below(editors.length as int32)];
+		const texts: string[] = [doc.text()];
+		for (let k = 0; k < 12; k++) {
+			const e = anyone();
+			const from = below(doc.length() + 1);
+			if (below(3) > 0) { e.select({ ranges: [span(from, Math.min(doc.length(), from + below(5)))], primary: 0 }); }
+			const version = doc.version();
+			e.replaceSelections(["", "a", "bc", "\n", "long\nword"][below(5)]);
+			if (doc.version() != version) { texts.push(doc.text()); }
+			assert editors.every((o: Editor): boolean => o.selections.ranges.every((s: Sel): boolean => s.start() >= 0 && s.end() <= doc.length()));
+		}
+		for (let k = (texts.length as int32) - 2; k >= 0; k--) { assert anyone().undo() && doc.text() == texts[k]; }
+		assert !anyone().canUndo();
+		for (let k = 1; k < texts.length; k++) { assert anyone().redo() && doc.text() == texts[k]; }
+	}
+}
+
+function refusal(run: () => void): string {
+	try { run(); } catch (err) { return (err as Error).message; }
+	return "";
+}
+
+test "while one editor's transaction is open the others neither edit nor move, and go on once it ends" {
+	const [a, b] = pairOn("abc", 1, 2);
+	a.begin();
+	a.replaceSelections("x");
+	const open = ": a transaction is open";
+	assert refusal((): void => { b.replaceSelections("y"); }) == "Editor.begin" + open;
+	assert refusal((): void => { const _u = b.undo(); }) == "Editor.undo" + open;
+	assert refusal((): void => { const _r = b.redo(); }) == "Editor.redo" + open;
+	assert refusal((): void => { b.select(single(0)); }) == "Editor.select" + open;
+	assert refusal((): void => { const _u = b.undoSelection(); }) == "Editor.undoSelection" + open;
+	assert refusal((): void => { b.close(); }) == "Editor.close" + open;
+	a.replaceSelections("y");
+	a.end();
+	b.replaceSelections("z");
+	assert a.doc.text() == "axybzc" && a.undo() && a.undo() && a.doc.text() == "abc";
+}
+
+test "a closed editor hears nothing and is refused its edits, and what it did is undone and redone by the one left" {
+	const [a, b] = pairOn("abc", 3, 0);
+	let heard = 0;
+	const _stop = a.watch((): void => { heard += 1; });
+	typed(a, "A");
+	a.close();
+	a.close();
+	assert heard == 1 && b.undo() && b.doc.text() == "abc" && b.redo() && b.doc.text() == "abcA";
+	typed(b, "B");
+	assert heard == 1 && b.doc.text() == "abcAB";
+	const closed = ": this editor was closed";
+	assert refusal((): void => { typed(a, "x"); }) == "Editor.begin" + closed;
+	assert refusal((): void => { const _u = a.undo(); }) == "Editor.undo" + closed;
+	a.markSaved();
+	assert !b.isDirty() && b.undo() && b.undo() && b.doc.text() == "abc";
+}
+
+test "a watcher may open and close editors of the document it hears an edit of" {
+	const [a, b] = pairOn("ab", 0, 2);
+	const heard: string[] = [];
+	const made: Editor[] = [];
+	const _first = a.watchText((): void => {
+		heard.push(`a ${a.doc.text()}`);
+		b.close();
+		made.push(new Editor(a.doc));
+		const _new = made[made.length - 1].watchText((): void => { heard.push(`new ${a.doc.text()}`); });
+	});
+	const _second = b.watchText((): void => { heard.push("b"); });
+	typed(a, "x");
+	assert heard.join("|") == "a xab" && made[0].undo();
+	assert heard.join("|") == "a xab|a ab|new ab" && made.length == 2;
+}
+
+let released = 0;
+class Held { size: int32 = 1; }
+function onDestroy(this h: Held): void { released += 1; }
+
+function editsAndCloses(doc: Document): void {
+	const e = new Editor(doc);
+	const held = new Held();
+	const _stop = e.watch((): void => { held.size += 1; });
+	typed(e, "x");
+	e.close();
+}
+
+test "a step does not keep the closed editor that made it, nor what heard it" {
+	const doc = new Document("ab");
+	const left = new Editor(doc);
+	editsAndCloses(doc);
+	assert released == 1 && left.undo() && doc.text() == "ab" && left.redo() && doc.text() == "xab";
 }
