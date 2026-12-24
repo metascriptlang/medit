@@ -1,0 +1,137 @@
+import { Editor } from "../model/core/editor";
+import { acceptLater } from "../model/core/lateEdits";
+import { savedEdits } from "../model/editing/saveEdits";
+import { Seek } from "../model/assist/references";
+import { MenuMove } from "../model/lists/menu";
+import { CommandTable, Context } from "./context";
+import { workspaceCommands } from "./workspaceCommands";
+
+export function addDelegatedCommands(table: CommandTable): void {
+	table.set("save", (e: Editor, cx: Context): void => {
+		const _skipped = acceptLater(e, savedEdits(e.doc, e.trimOnSave, e.finalNewlineOnSave), e.doc.version(), "");
+		if (cx.save(e.doc.fileText()) === null) { e.markSaved(); }
+	});
+	table.set("find", (e: Editor, cx: Context): void => { cx.findBar(false); });
+	table.set("goToLine", (e: Editor, cx: Context): void => { cx.goToLine(); });
+	table.set("replace", (e: Editor, cx: Context): void => { cx.findBar(true); });
+	table.set("findNext", (e: Editor, cx: Context): void => {
+		if (!cx.workspace.stepSearch(true)) { cx.findAgain(false); }
+	});
+	table.set("findPrev", (e: Editor, cx: Context): void => {
+		if (!cx.workspace.stepSearch(false)) { cx.findAgain(true); }
+	});
+	table.set("hover", (e: Editor, cx: Context): void => { cx.hover(); });
+	table.set("goToDefinition", (e: Editor, cx: Context): void => { cx.goTo(Seek.Definitions); });
+	table.set("goToTypeDefinition", (e: Editor, cx: Context): void => { cx.goTo(Seek.TypeDefinitions); });
+	table.set("goToImplementation", (e: Editor, cx: Context): void => { cx.goTo(Seek.Implementations); });
+	table.set("goToDeclaration", (e: Editor, cx: Context): void => { cx.goTo(Seek.Declarations); });
+	table.set("nextDiagnostic", (e: Editor, cx: Context): void => { cx.goToDiagnostic(true); });
+	table.set("prevDiagnostic", (e: Editor, cx: Context): void => { cx.goToDiagnostic(false); });
+	table.set("showCompletions", (e: Editor, cx: Context): void => { cx.showCompletions(); });
+	table.set("completionPrevious", (e: Editor, cx: Context): void => { cx.completionMenu(MenuMove.Previous); });
+	table.set("completionNext", (e: Editor, cx: Context): void => { cx.completionMenu(MenuMove.Next); });
+	table.set("completionFirst", (e: Editor, cx: Context): void => { cx.completionMenu(MenuMove.First); });
+	table.set("completionLast", (e: Editor, cx: Context): void => { cx.completionMenu(MenuMove.Last); });
+	table.set("confirmCompletion", (e: Editor, cx: Context): void => { cx.confirmCompletion(null); });
+	table.set("confirmCompletionReplace", (e: Editor, cx: Context): void => { cx.confirmCompletion(true); });
+	table.set("hideCompletions", (e: Editor, cx: Context): void => { cx.hideCompletions(); });
+	table.set("showSignatureHelp", (e: Editor, cx: Context): void => { cx.showSignatureHelp(); });
+	table.set("signaturePrevious", (e: Editor, cx: Context): void => { cx.cycleSignature(false); });
+	table.set("signatureNext", (e: Editor, cx: Context): void => { cx.cycleSignature(true); });
+	table.set("hideSignatureHelp", (e: Editor, cx: Context): void => { cx.hideSignatureHelp(); });
+	table.set("format", (e: Editor, cx: Context): void => { cx.format(false); });
+	table.set("formatSelections", (e: Editor, cx: Context): void => { cx.format(true); });
+	table.set("rename", (e: Editor, cx: Context): void => { cx.rename(); });
+	table.set("findReferences", (e: Editor, cx: Context): void => { cx.findReferences(); });
+	table.set("listPrevious", (e: Editor, cx: Context): void => { cx.moveList(MenuMove.Previous); });
+	table.set("listNext", (e: Editor, cx: Context): void => { cx.moveList(MenuMove.Next); });
+	table.set("listFirst", (e: Editor, cx: Context): void => { cx.moveList(MenuMove.First); });
+	table.set("listLast", (e: Editor, cx: Context): void => { cx.moveList(MenuMove.Last); });
+	table.set("confirmList", (e: Editor, cx: Context): void => { cx.confirmList(); });
+	table.set("hideList", (e: Editor, cx: Context): void => { cx.hideList(); });
+	table.set("codeActions", (e: Editor, cx: Context): void => { cx.codeActions(); });
+	table.set("toggleInlayHints", (e: Editor, cx: Context): void => { cx.toggleInlayHints(); });
+	table.set("outline", (e: Editor, cx: Context): void => { cx.outline(); });
+	table.set("palette", (e: Editor, cx: Context): void => { cx.palette(); });
+	for (const [name, run] of workspaceCommands()) {
+		table.set(name, (e: Editor, cx: Context): void => { run(cx.workspace); });
+	}
+	table.set("goBack", (e: Editor, cx: Context): void => { cx.navigate(true); });
+	table.set("goForward", (e: Editor, cx: Context): void => { cx.navigate(false); });
+	table.set("expandSelection", (e: Editor, cx: Context): void => { cx.expander.grow(e); });
+	table.set("shrinkSelection", (e: Editor, cx: Context): void => { cx.expander.shrink(e); });
+}
+
+when (testBuild) {
+	import { editorAt } from "../model/testing";
+	import { addHistoryCommands } from "./history";
+	import { addTypingCommands } from "./typing";
+	import { Command } from "./context";
+	import { heads, recordingContext, runner } from "./testing";
+
+	test "save hands over the file text with the line ending the file had" {
+		const saved: string[] = [];
+		const run = runner([addDelegatedCommands, addTypingCommands, addHistoryCommands], saved);
+		const e = editorAt("a\r\nb", [1]);
+		run(e, "newline");
+		run(e, "save");
+		assert saved.length == 1;
+		assert saved[0] == "a\r\n\r\nb\r\n";
+	}
+
+	test "a save trims trailing whitespace and ends the file with one newline, undone in one step" {
+		const saved: string[] = [];
+		const run = runner([addDelegatedCommands, addTypingCommands, addHistoryCommands], saved);
+		const e = editorAt("a  \nb\t\n\n\n", [1]);
+		run(e, "save");
+		assert saved[0] == "a\nb\n";
+		assert e.doc.text() == "a\nb\n";
+		assert heads(e) == "1";
+		assert !e.isDirty();
+		run(e, "undo");
+		assert e.doc.text() == "a  \nb\t\n\n\n";
+	}
+
+	test "a save with the save-time edits turned off writes the text as it is" {
+		const saved: string[] = [];
+		const e = editorAt("a  \nb", [1]);
+		e.trimOnSave = false;
+		e.finalNewlineOnSave = false;
+		runner([addDelegatedCommands, addTypingCommands, addHistoryCommands], saved)(e, "save");
+		assert saved[0] == "a  \nb";
+	}
+
+	test "a save leaves the editor clean only when the file was written" {
+		const e = editorAt("a", [1]);
+		runner([addDelegatedCommands, addTypingCommands, addHistoryCommands], [], "disk full")(e, "newline");
+		runner([addDelegatedCommands, addTypingCommands, addHistoryCommands], [], "disk full")(e, "save");
+		assert e.isDirty();
+		runner([addDelegatedCommands, addTypingCommands, addHistoryCommands])(e, "save");
+		assert !e.isDirty();
+	}
+
+	function reached(names: string[], searching: boolean = false): string {
+		const calls: string[] = [];
+		const run = runner([addDelegatedCommands], [], null, [], calls, searching);
+		const e = editorAt("x", [0]);
+		for (const name of names) { run(e, name); }
+		return calls.join(", ");
+	}
+
+	test "find next and previous step the project search while it is open, else the find bar" {
+		assert reached(["findNext", "findPrev"]) == "stepSearch yes, findAgain no, stepSearch no, findAgain yes";
+		assert reached(["findNext", "findPrev"], true) == "stepSearch yes, stepSearch no";
+	}
+
+	test "each workspace command reaches the workspace the same way with an editor and without one" {
+		const table: CommandTable = new Map<string, Command>();
+		addDelegatedCommands(table);
+		for (const [name, run] of workspaceCommands()) {
+			const withEditor: string[] = [];
+			runner([addDelegatedCommands], [], null, [], withEditor)(editorAt("x", [0]), name);
+			const without: string[] = [];
+			run(recordingContext([], null, [], without).workspace);
+			assert table.has(name) && withEditor.length == 1 && withEditor.join(",") == without.join(",");
+		}
+	}
+}

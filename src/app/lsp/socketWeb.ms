@@ -42,6 +42,11 @@ export function requestSearch(base: string, text: string, caseSensitive: boolean
 	return { status: bridgeStatus(), text: found };
 }
 
+export function requestStamps(base: string, keys: string[]): Reply {
+	const text = bridgeRequest("POST", base, "/stamps", "", JSON.stringify(keys).asBytes());
+	return { status: bridgeStatus(), text };
+}
+
 export function openSocket(url: string): boolean { return socketOpen(url) == 0; }
 
 export function socketBytes(): string { return socketTake(); }

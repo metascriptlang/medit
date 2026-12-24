@@ -1,10 +1,10 @@
-import { Bias, Document } from "../model/document";
-import { cellsBetween, offsetAtCell, prevCluster } from "../model/motion";
+import { Bias, Document } from "../model/core/document";
+import { cellsBetween, offsetAtCell, prevCluster } from "../model/core/motion";
 import { cellsIn, clusterCellsIn, nextClusterIn, offsetAtCellIn } from "../text/clusters";
 import { Tone } from "./tone";
-import { Severity } from "../model/diagnostics";
-import { Inlay } from "../model/inlays";
-import { Fold, PLACEHOLDER, foldsWithin, shownEnd, shownLine } from "../model/folds";
+import { Severity } from "../model/assist/diagnostics";
+import { Inlay } from "../model/assist/inlays";
+import { Fold, PLACEHOLDER, foldsWithin, shownEnd, shownLine } from "../model/navigation/foldQueries";
 
 const TAB: int32 = 9;
 const SPACE: int32 = 32;
@@ -293,6 +293,16 @@ function markAt(marks: Mark[], offset: int32): Mark {
 	return { from: offset, to: offset + 1, faded, underline };
 }
 
+export function samePieces(a: Readonly<Span<Piece>>, b: Readonly<Span<Piece>>): boolean {
+	if (a.length != b.length) { return false; }
+	for (let k = 0; k < a.length; k++) {
+		const x = a[k];
+		const y = b[k];
+		if (x.text != y.text || x.tone != y.tone || x.faded != y.faded || x.hint != y.hint || x.underline != y.underline) { return false; }
+	}
+	return true;
+}
+
 export function rowPieces(
 	doc: Document,
 	r: VisualRow,
@@ -559,4 +569,11 @@ test "tones index the bytes left shown, and hints inside a fold are dropped" {
 	let text = "";
 	for (const p of rowPieces(d, rowsOf(d, 0, 0, hints, folds)[0], 0, 40, [], 0, [], hints, folds)) { text += p.text; }
 	assert text == "if (x) {⋯}!";
+}
+
+test "pieces are the same when every text, tone and mark is" {
+	const p: Piece = { text: "let", tone: Tone.Keyword, faded: false, underline: null, hint: false };
+	assert samePieces([p, { ...p, text: " x" }], [{ ...p }, { ...p, text: " x" }]);
+	assert !samePieces([p], [{ ...p, underline: Severity.Error }]) && !samePieces([p], [{ ...p, tone: Tone.Plain }]);
+	assert !samePieces([p], [p, p]) && !samePieces([p], [{ ...p, hint: true }]);
 }

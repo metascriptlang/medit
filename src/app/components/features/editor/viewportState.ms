@@ -1,0 +1,224 @@
+import { Accessor } from "../../../../../../neon/src/core/signal";
+import { createMemo } from "../../../../../../neon/src/core/memo";
+import { createEffect } from "../../../../../../neon/src/core/effect";
+import { Cleanup } from "../../../../../../neon/src/core/types";
+import { Editor } from "../../../../model/core/editor";
+import { primaryRange } from "../../../../model/core/selection";
+import { Inlay, InlayHints } from "../../../../model/assist/inlays";
+import { Folds } from "../../../../model/navigation/folds";
+import { Fold, shownEnd, shownLine } from "../../../../model/navigation/foldQueries";
+import { Viewport, centered, revealed, revealedCell, resized, scrolledBy, nudged, shifted, slid, wheeled } from "../../../../view/viewport";
+import { VisualRow, cellIn, rowIndexOf, rowsOf } from "../../../../view/wrap";
+import { Frame, firstOffset, framed, gutterWidth, lastOffset, originAfter, widest } from "../../../../view/frame";
+import { Fit } from "../../../../view/pointer";
+import { createHeld } from "../../ui/tracked";
+import { EditorTicks } from "./editorTicks";
+
+// Where the editor looks: the scroll position over the text, its size in cells, and wrapping.
+// Handlers move it and read it back through `now`; the frame it shows is derived.
+export interface ViewportState {
+	view: Accessor<Viewport>;
+	frame: Accessor<Frame>;
+	wrap: Accessor<boolean>;
+	columns: Accessor<int32>;
+	now: () => Viewport;
+	frameNow: () => Frame;
+	wrapWidth: () => int32;
+	sized: () => boolean;
+	resize: (fit: Fit) => void;
+	set: (next: Viewport) => void;
+	toggleWrap: () => void;
+	scroll: (rows: int32) => void;
+	nudge: (rows: float64) => void;
+	wheel: (notches: float64) => boolean;
+	slide: (notches: float64) => boolean;
+	pan: (rows: float64, cols: float64) => boolean;
+	center: (line: int32) => void;
+	reveal: () => void;
+}
+
+const TOP: Viewport = { line: 0, sub: 0, left: 0, rows: 0, cols: 0, pending: 0, pendingCols: 0 };
+
+function sameView(a: Viewport, b: Viewport): boolean {
+	return a.line == b.line && a.sub == b.sub && a.left == b.left && a.rows == b.rows && a.cols == b.cols &&
+		a.pending == b.pending && a.pendingCols == b.pendingCols;
+}
+
+export function createViewport(editor: Editor, folds: Folds, hints: InlayHints, hintsSeen: Accessor<int32>, ticks: EditorTicks): ViewportState {
+	const doc = editor.doc;
+	const pos = createHeld<Viewport>(TOP, sameView);
+	const size = createHeld<Fit>({ columns: 0, rows: 0 }, (a: Fit, b: Fit): boolean => a.columns == b.columns && a.rows == b.rows);
+	const wrap = createHeld<boolean>(false);
+	let centerOnSize = -1;
+	const shown = (): Fold[] => folds.shown(doc);
+	const cols = (): int32 => Math.max(1, size.now().columns - gutterWidth(doc.lineCount()));
+	const wrapWidth = (): int32 => wrap.now() ? cols() : 0;
+	const lineHints = (line: int32): Inlay[] => {
+		const fs = shown();
+		const first = doc.shownLine(fs, line);
+		return hints.within(doc.lineStart(first), doc.shownEnd(fs, first));
+	};
+	const lineRows = (line: int32): Vec<VisualRow> => rowsOf(doc, line, wrapWidth(), wrap.now() ? lineHints(line) : [], shown());
+	const rowsIn = (line: int32): int32 => lineRows(line).length as int32;
+	const spanOf = (line: int32): [int32, int32] => {
+		const fs = shown();
+		if (fs.length == 0) { return [line, line]; }
+		const first = doc.shownLine(fs, line);
+		return [first, doc.lineOf(doc.shownEnd(fs, first))];
+	};
+	const normal = (v: Viewport): Viewport => v.resized(size.now().rows, cols(), doc.lineCount(), rowsIn, spanOf);
+	const now = (): Viewport => normal(pos.now());
+	const set = (next: Viewport): void => { pos.set(normal(next)); };
+	const frameOf = (v: Viewport, prev: Frame | null): Frame => {
+		const fs = shown();
+		const rows = size.now().rows > 0 ? framed(doc, v, wrapWidth(), lineHints, fs) : [];
+		const inlays = rows.length == 0 ? [] : hints.within(rows[0].from, rows[rows.length - 1].to);
+		return { view: v, rows, inlays, folds: fs, origin: originAfter(prev, rows) };
+	};
+	const view = createMemo<Viewport>((): Viewport => {
+		ticks.version();
+		ticks.folds();
+		hintsSeen();
+		wrap.value();
+		size.value();
+		pos.value();
+		return now();
+	}, { equals: sameView });
+	const frame = createMemo<Frame>((prev: Frame | null): Frame => {
+		const v = view();
+		ticks.version();
+		ticks.folds();
+		hintsSeen();
+		wrap.value();
+		return frameOf(v, prev);
+	});
+	createEffect<Frame>(
+		(prev: Frame | null): Frame => frame(),
+		(f: Frame, prev: Frame | null): Cleanup | null => {
+			if (f.rows.length > 0) { hints.visible(f.firstOffset(), f.lastOffset()); }
+			return null;
+		},
+	);
+	const center = (line: int32): void => {
+		if (size.now().rows <= 1) {
+			centerOnSize = line;
+			return;
+		}
+		set(now().centered(line, doc.lineCount(), rowsIn, spanOf));
+	};
+	return {
+		view,
+		frame,
+		wrap: wrap.value,
+		columns: createMemo<int32>((): int32 => size.value().columns),
+		now,
+		frameNow: (): Frame => frameOf(now(), null),
+		wrapWidth,
+		sized: (): boolean => size.now().rows > 0,
+		resize: (fit: Fit): void => {
+			size.set(fit);
+			if (centerOnSize >= 0 && fit.rows > 1) {
+				const line = centerOnSize;
+				centerOnSize = -1;
+				center(line);
+			}
+		},
+		set,
+		toggleWrap: (): void => {
+			wrap.set(!wrap.now());
+			set({ ...now(), sub: 0, left: 0 });
+		},
+		scroll: (rows: int32): void => { set(now().scrolledBy(rows, doc.lineCount(), rowsIn, spanOf)); },
+		nudge: (rows: float64): void => { set(now().nudged(rows, doc.lineCount(), rowsIn, spanOf)); },
+		wheel: (notches: float64): boolean => {
+			const was = now();
+			const next = was.wheeled(notches, doc.lineCount(), rowsIn, spanOf);
+			set(next);
+			return next.line != was.line || next.sub != was.sub;
+		},
+		slide: (notches: float64): boolean => {
+			const was = now();
+			if (wrap.now()) { return false; }
+			const next = was.slid(notches, frameOf(was, null).widest(doc));
+			set(next);
+			return next.left != was.left;
+		},
+		pan: (rows: float64, cols: float64): boolean => {
+			const was = now();
+			const down = was.nudged(rows, doc.lineCount(), rowsIn, spanOf);
+			const next = wrap.now() || cols == 0 ? down : down.shifted(cols, frameOf(was, null).widest(doc));
+			set(next);
+			return next.line != was.line || next.sub != was.sub || next.left != was.left;
+		},
+		center,
+		reveal: (): void => {
+			const _opened = folds.reveal(editor);
+			const head = editor.selections.primaryRange().head;
+			const line = doc.shownLine(shown(), doc.lineOf(head));
+			const rows = lineRows(line);
+			const k = rowIndexOf(rows, head);
+			let next = now().revealed(line, k, doc.lineCount(), rowsIn, spanOf);
+			if (!wrap.now()) { next = next.revealedCell(cellIn(doc, rows[k], head, lineHints(line), shown())); }
+			set(next);
+		},
+	};
+}
+
+when (testBuild) {
+	import { createRoot } from "../../../../../../neon/src/core/owner";
+	import { accessor } from "../../../../../../neon/src/core/signal";
+	import { flush } from "../../../../../../neon/src/core/runtime";
+	import { Document } from "../../../../model/core/document";
+	import { single } from "../../../../model/core/selection";
+	import { inlayProvider, timers } from "../../../../lsp/providers";
+	import { createEditorTicks } from "./editorTicks";
+
+	function lines(n: int32): string {
+		let text = "";
+		for (let i = 0; i < n; i++) { text += `line ${i}
+`; }
+		return text;
+	}
+
+	function viewportOf(editor: Editor): ViewportState {
+		const folds = new Folds(null);
+		const hints = new InlayHints(editor.doc, inlayProvider(null, timers()), (message: string): void => {}, (): void => {});
+		return createRoot<ViewportState>((d: () => void): ViewportState =>
+			createViewport(editor, folds, hints, accessor((): int32 => 0), createEditorTicks(editor, folds)));
+	}
+
+	test "a scroll moves the frame and numbers its rows on from where they were" {
+		const v = viewportOf(new Editor(new Document(lines(100))));
+		v.resize({ columns: 40, rows: 10 });
+		flush();
+		assert v.frame().rows.length == 10 && v.frame().origin == 0 && v.view().cols == 34;
+		v.scroll(1);
+		assert v.now().line == 1;
+		flush();
+		assert v.frame().rows[0].line == 1 && v.frame().origin == 1;
+		v.scroll(-1);
+		flush();
+		assert v.frame().origin == 0;
+	}
+
+	test "a pan keeps the fraction of a row and of a column it did not reach, and has no columns to move when wrapped" {
+		const v = viewportOf(new Editor(new Document(`${"x".repeat(100)}\n`.repeat(100))));
+		v.resize({ columns: 40, rows: 10 });
+		assert !v.pan(0, 0.6) && v.pan(0, 0.6) && v.now().left == 1;
+		assert !v.pan(0.6, 0) && v.pan(0.6, 0) && v.now().line == 1;
+		v.toggleWrap();
+		assert !v.pan(0, 3) && v.now().left == 0;
+	}
+
+	test "a center asked before the size is known lands once it is" {
+		const editor = new Editor(new Document(lines(100)));
+		const v = viewportOf(editor);
+		v.center(50);
+		v.resize({ columns: 40, rows: 10 });
+		assert v.now().line == 45;
+		editor.select(single(editor.doc.lineStart(80)));
+		v.reveal();
+		flush();
+		assert v.view().line == 71 && v.frame().rows[9].line == 80;
+	}
+}

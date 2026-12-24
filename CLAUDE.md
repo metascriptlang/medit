@@ -12,9 +12,19 @@ usual.
 
 ## Layers
 
-- `src/text`, `src/model`, `src/input`, `src/view` are headless: they import nothing
+- `src/text`, `src/model`, `src/input`, `src/view`, `src/commands` are headless: they import nothing
   from Neon, Void or Ion, so the core runs and tests on every target and a vim layer, LSP or remote
   host can drive it later. Only `src/app` touches Neon.
+- `src/model` groups import one way: `core` and `lists` import no other group, `editing` and
+  `navigation` build on `core`, `assist` on `core`, `editing` and `lists`, `workspace` on `core`,
+  `lists`, `navigation` and `editing`. `src/commands` names each command over the model and
+  reaches the app only through its `Context`; its tests build the table from the files they need,
+  so test imports stay one way too.
+- A file holds up to about 400 code lines, tests not counted; 400-600 needs a reason, such as one
+  cohesive data structure, and above 600 it is split. Generated files are exempt.
+- Tests sit inline, `when (testBuild) { import ...; test "<the behaviour, as a sentence>" { ... } }`.
+  A command table is tested through a recording `Context` (`src/commands/testing.ms`), and every
+  component file has at least one mount test on Neon's mock host.
 - Every document change goes through one choke point (the document's splice), which returns the
   inverse edit, bumps the version and maps anchors and selections. Undo, the edit log and later
   LSP sync hang off it; a second write path desynchronises all three.
@@ -32,7 +42,7 @@ usual.
 - The document holds LF only: `splice` turns inserted CRLF into LF, and `fileText` gives a file
   back CRLF when its first line break was CRLF. A lone CR stays and draws as ␍. A desktop save
   writes `<path>.medic-save` and renames it over the file, so a failed write leaves the file whole.
-- Bracket matching (`src/model/brackets.ms`) scans bytes within `BRACKET_REACH` of the caret and
+- Bracket matching (`src/model/editing/brackets.ms`) scans bytes within `BRACKET_REACH` of the caret and
   counts brackets inside strings and comments too; the syntax tree can tell them apart once it
   covers every language medic opens.
 - `src/syntax` compiles vendored C: the tree-sitter runtime and recompiler's MetaScript grammar,
@@ -40,7 +50,7 @@ usual.
   `sh scripts/vendorSyntax.sh` re-vendors both and regenerates `src/syntax/highlights.ms`. The C
   runtime does not evaluate query predicates, so `Syntax` evaluates `#any-of?`, `#lua-match?` and
   `#eq?` itself and refuses any other by name.
-- Highlighting stops above `HIGHLIGHT_LIMIT` (`src/app/app.ms`) because parsing runs on the UI
+- Highlighting stops above `HIGHLIGHT_LIMIT` (`src/app/services/documents.ms`) because parsing runs on the UI
   thread. `syntaxBench`, release, 2026-10-20: a first parse runs at about 10 MB/s; one keystroke's
   reparse took 15 ms at 454 KB of recompiler source and 43-54 ms at 0.9 MB, against 7 ms at 2 MB of
   generated code that parses without errors. The grammar leaves error nodes in recompiler source
@@ -49,16 +59,22 @@ usual.
   parsing off the UI thread.
 - `src/lsp` speaks the language server protocol over a `Link` (bytes in and out), so the headless
   session runs the same over a desktop child process (`src/app/lsp/processLink.ms`) and a page's
-  WebSocket (`socketLink.ms`). `src/model/language.ms` names the server of each file type.
+  WebSocket (`socketLink.ms`). `src/model/core/language.ms` names the server of each file type.
   A server's positions name the document version they were computed on; `DocumentSync` keeps the last
   `KEPT_VERSIONS` texts sent and maps through the edits since, and drops a reply whose version
   it no longer holds.
+- Every `DISK_POLL_MS` the app compares each open file's change stamp (desktop `changeStamp`, web
+  the bridge's `POST /stamps`) with the one it read or saved. A file without unsaved edits
+  reloads as one undo step; one with unsaved edits is marked in conflict, and its next save warns
+  once before it overwrites; a deleted file stays open, unsaved. Polling costs a stat per open
+  tab; a file watcher replaces it once that shows up in a frame.
 - A rename or code action whose edit also reaches files that are not open opens them as tabs
   behind the active one and edits them there, unsaved, each with its own undo.
-- Find in project (ctrl+shift+f, `src/model/projectSearch.ms`) searches the project's files on the
+- Find in project (ctrl+shift+f, `src/model/workspace/projectSearch.ms`) searches the project's files on the
   UI thread, an open file's unsaved text in place of its disk text, up to `MAX_RESULT_HITS` matches
   in `MAX_RESULT_FILES` files. The web build has the bridge search the files on disk
-  (`GET /search`, the same matching repeated in node) and searches its open files itself.
+  (`GET /search`, the same matching repeated in node; both run `projectSearchCases.json`) and searches
+  its open files itself.
 - A save trims trailing whitespace and ends the file with one newline, in one undo step, unless an
   `.editorconfig` section says otherwise. The desktop reads every `.editorconfig` from the file's
   directory up to the drive; the web build reads those under the bridge's `--root` only.
@@ -111,6 +127,7 @@ Run from the repository root: fonts are loaded by relative path.
 
 ## Gate
 
-`sh scripts/gate.sh`: `msc test` on every file under `src/` that holds tests, the open bench at
-100 MB, then both builds above; a land runs it with `wt.sh land --gate 'sh scripts/gate.sh'`. WebGPU has no
+`sh scripts/gate.sh`: `msc test` on every file under `src/` that holds tests, the bridge's
+`node --test scripts/lspBridgeFiles.test.mjs` (under a second), the open bench at 100 MB, then both
+builds above; a land runs it with `wt.sh land --gate 'sh scripts/gate.sh'`. WebGPU has no
 adapter in headless Chrome on this machine, so it builds but renders only in a headed browser.

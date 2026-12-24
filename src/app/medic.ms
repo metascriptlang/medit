@@ -4,7 +4,8 @@ import { argv, exit } from "std/process";
 import { exists, isDir } from "std/fs";
 import { Link } from "../lsp/session";
 import { App } from "./app";
-import { canonical, diskHost, projectRoot } from "./diskHost";
+import { diskHost } from "./diskHost";
+import { canonical, projectRoot } from "./files/desktopFiles";
 import { processLink } from "./lsp/processLink";
 import { ownProcessId } from "./lsp/serverProcess";
 
@@ -23,10 +24,11 @@ function main(): int32 {
 	const target = canonical(path);
 	const folder = isDir(target);
 	const root = folder ? target : canonical(projectRoot(target));
+	const platform = diskHost(root, (command: string): Link | null => processLink(command, root), ownProcessId());
 	// Parked: the title shows no unsaved marker until neon lets an app set its window title,
 	// ~/metascript/.inbox/neon/2026-10-16-haro-window-title-from-an-app.md
 	const opts: DesktopOptions = { ...desktopOptions(`medic ${path}`, 960, 640), font: FONT_PATH };
-	return runWindow(opts, (): NeonNode => App(diskHost(root, (command: string): Link | null => processLink(command, root), ownProcessId()), folder ? null : target)) as int32;
+	return runWindow(opts, (): NeonNode => App(platform, folder ? null : target)) as int32;
 }
 
 exit(main());

@@ -1,11 +1,11 @@
-import { Document } from "../../../../model/document";
-import { Place } from "../../../../model/references";
-import { single } from "../../../../model/selection";
+import { Document } from "../../../../model/core/document";
+import { Place } from "../../../../model/assist/references";
+import { single } from "../../../../model/core/selection";
 import { caretPlace } from "../../../../view/status";
-import { filePath } from "../../../../lsp/uri";
+import { filePath } from "../../../../lsp/protocol/uri";
 import { FOREGROUND, MUTED } from "../../../theme";
 import { Row } from "../../content/lineRow";
-import { cellsOf, clipped } from "../completion/completionMenu";
+import { cellsOf, clipped } from "../../../../view/cells";
 
 const MAX_COLUMNS: int32 = 80;
 const GAP = "  ";
@@ -23,7 +23,7 @@ function textOf(doc: Document, p: Place): string {
 	return doc.slice(doc.lineStart(line), doc.lineEnd(line)).trim();
 }
 
-function whereColumns(doc: Document, places: Place[]): int32 {
+export function whereColumns(doc: Document, places: Place[]): int32 {
 	let widest = 0;
 	for (const p of places) { widest = Math.max(widest, cellsOf(whereOf(doc, p))); }
 	return widest;
@@ -35,17 +35,24 @@ export function referenceColumns(doc: Document, places: Place[]): int32 {
 	return Math.min(MAX_COLUMNS, whereColumns(doc, places) + cellsOf(GAP) + text);
 }
 
-// The rows of `count` places from `top`: where each is, muted and padded to one width, then
-// its line's text.
-export function referenceRows(doc: Document, places: Place[], top: int32, count: int32, columns: int32): Row[] {
-	const rows: Row[] = [];
-	const width = whereColumns(doc, places);
-	const end = Math.min(places.length as int32, top + count);
-	for (let k = top; k < end; k++) {
-		const label = whereOf(doc, places[k]);
-		const where = clipped(label + " ".repeat(Math.max(0, width - cellsOf(label))), columns);
-		const text = clipped(textOf(doc, places[k]), columns - cellsOf(where) - cellsOf(GAP));
-		rows.push({ spans: [{ text: where + GAP, style: { color: MUTED } }, { text, style: { color: FOREGROUND } }] });
+// Where the place is, muted and padded to `whereWidth`, then its line's text.
+export function referenceRow(doc: Document, place: Place, whereWidth: int32, columns: int32): Row {
+	const label = whereOf(doc, place);
+	const where = clipped(label + " ".repeat(Math.max(0, whereWidth - cellsOf(label))), columns);
+	const text = clipped(textOf(doc, place), columns - cellsOf(where) - cellsOf(GAP));
+	return { spans: [{ text: where + GAP, style: { color: MUTED } }, { text, style: { color: FOREGROUND } }] };
+}
+
+when (testBuild) {
+	test "a reference row lines its text up after the widest place" {
+		const doc = new Document("let a = 1;\n  a += 2;\n");
+		const places: Place[] = [
+			{ uri: "file:///p/a.ms", line: 0, character: 4, here: [4, 5] },
+			{ uri: "file:///p/b.ms", line: 11, character: 2, here: null },
+		];
+		const width = whereColumns(doc, places);
+		const near = referenceRow(doc, places[0], width, 40);
+		assert near.spans[0].text == "1:5" + " ".repeat(width - 3) + "  " && near.spans[1].text == "let a = 1;";
+		assert referenceColumns(doc, places) == width + 2 + 10;
 	}
-	return rows;
 }

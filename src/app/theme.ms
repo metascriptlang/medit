@@ -1,5 +1,5 @@
 import { Tone } from "../view/tone";
-import { Severity } from "../model/diagnostics";
+import { Severity } from "../model/assist/diagnostics";
 
 export const BACKGROUND = "#1e1e2e";
 export const FOREGROUND = "#cdd6f4";
@@ -16,6 +16,7 @@ export const PANEL = "#181825";
 export const FIELD = "#313244";
 export const FADED_ALPHA = "b3";
 export const PADDING: float64 = 6;
+export const GAP: float64 = 4;
 export const FONT_SIZE: float64 = 14;
 
 export function colorOf(tone: Tone): string {

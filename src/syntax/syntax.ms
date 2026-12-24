@@ -7,10 +7,11 @@
 @compile("./shim.c");
 
 import { Handle } from "std/ffi";
-import { Document } from "../model/document";
-import { Ancestor, Expander, SyntaxNode } from "../model/expand";
-import { Editor } from "../model/editor";
-import { single } from "../model/selection";
+import { Document } from "../model/core/document";
+import { Expander } from "../model/navigation/expand";
+import { Ancestor, SyntaxNode } from "../model/navigation/syntaxTree";
+import { Editor } from "../model/core/editor";
+import { single } from "../model/core/selection";
 import { isTrail } from "../text/clusters";
 import { HIGHLIGHTS } from "./highlights";
 import { luaMatches } from "./luaPattern";

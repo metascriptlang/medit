@@ -1,13 +1,17 @@
-import { Document } from "../model/document";
-import { Away, Server } from "./server";
+import { Document } from "../model/core/document";
+import { FileProblems } from "../model/assist/problems";
+import { Server } from "./server";
+import { Away } from "./workspaceEdit";
+import { problemsOf } from "./features/diagnostics";
 import { Link, Session } from "./session";
-import { sameFile } from "./uri";
+import { sameFile } from "./protocol/uri";
 
 export class Connection {
 	readonly name: string;
 	private link: Link;
 	private server: Server;
 	private sessions: Session[] = [];
+	private published: FileProblems[] = [];
 	private note: string = "";
 	private watchers: Array<() => void> = [];
 
@@ -22,12 +26,13 @@ export class Connection {
 		);
 		this.server.on("textDocument/publishDiagnostics", (params: JsonValue): void => {
 			const uri = params.getDynamicField("uri").asString();
+			const problems = problemsOf(params);
+			this.published = this.published.filter((f: FileProblems): boolean => !sameFile(f.uri, uri));
+			if (problems.length > 0) { this.published.push({ uri, problems }); }
 			for (const s of this.sessions) {
-				if (sameFile(uri, s.uri) && s.diagnosed(params)) {
-					s.changed();
-					this.notify();
-				}
+				if (sameFile(uri, s.uri) && s.diagnosed(params)) { s.changed(); }
 			}
+			this.notify();
 		});
 		this.server.on("window/showMessage", (params: JsonValue): void => {
 			this.told(`${name}: ${params.getDynamicField("message").asString()}`);
@@ -44,7 +49,18 @@ export class Connection {
 			this.sessions = this.sessions.filter((x: Session): boolean => x !== gone);
 		});
 		this.sessions.push(s);
+		for (const f of this.published) {
+			if (sameFile(f.uri, uri)) { s.seed(f.problems); }
+		}
 		return s;
+	}
+
+	files(): FileProblems[] {
+		const out = this.sessions.map((s: Session): FileProblems => ({ uri: s.uri, problems: s.problems() }));
+		for (const f of this.published) {
+			if (!this.sessions.some((s: Session): boolean => sameFile(s.uri, f.uri))) { out.push(f); }
+		}
+		return out;
 	}
 
 	private told(message: string): void {
@@ -71,6 +87,7 @@ export class Connection {
 		if (this.link.ended() && !this.server.stopped()) {
 			this.server.ended();
 			for (const s of this.sessions) { s.ended(); }
+			this.published = [];
 			this.told(`${this.name} exited`);
 		}
 	}
@@ -90,10 +107,10 @@ export class Connection {
 }
 
 when (testBuild) {
-	import { framed } from "./rpc";
-	import { Edit } from "../model/document";
-	import { Place } from "../model/references";
-	import { Span, editsIn } from "./server";
+	import { framed } from "./protocol/rpc";
+	import { Edit, TextRange } from "../model/core/document";
+	import { Place, Seek } from "../model/assist/references";
+	import { editsIn } from "./workspaceEdit";
 
 	class Pipe {
 		sent: string[] = [];
@@ -153,8 +170,8 @@ when (testBuild) {
 		pipe.deliver(diagnose("file:///a.ms", "unused"));
 		assert session.diagnostics.count() == 1 && changes == 2;
 		let shown = "";
-		let over: Span | null = null;
-		const id = session.hover(4, (text: string, s: Span | null): void => {
+		let over: TextRange | null = null;
+		const id = session.hover(4, (text: string, s: TextRange | null): void => {
 			shown = text;
 			over = s;
 		});
@@ -162,7 +179,7 @@ when (testBuild) {
 		const _e = d.splice({ from: 0, to: 0, text: "  " });
 		pipe.deliver("{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"contents\":\"x: int32\",\"range\":" + at(0, 4, 5) + "}}");
 		assert shown == "x: int32";
-		assert over !== null && (over as Span).from == 6 && (over as Span).to == 7;
+		assert over !== null && (over as TextRange).from == 6 && (over as TextRange).to == 7;
 		pipe.over = true;
 		pipe.ready();
 		assert session.status() == "msc lsp exited" && connection.status() == "msc lsp exited" && session.diagnostics.count() == 0;
@@ -202,9 +219,33 @@ when (testBuild) {
 		assert b.diagnostics.count() == 0 && !b.ready() && a.ready();
 		pipe.deliver(diagnose("file:///b.ms", "late"));
 		assert b.diagnostics.count() == 0 && seenB == 2;
-		assert b.hover(0, (text: string, s: Span | null): void => {}) == -1;
+		assert b.hover(0, (text: string, s: TextRange | null): void => {}) == -1;
 		b.close();
 		assert pipe.count("textDocument/didClose") == 1;
+	}
+
+	test "diagnostics of a file that is not open are kept, and opening it shows them" {
+		const pipe = new Pipe();
+		const connection = new Connection(pipe.link(), "msc lsp", null, null);
+		let changes = 0;
+		connection.watch((): void => { changes += 1; });
+		pipe.deliver(INITIALIZED);
+		pipe.deliver(diagnose("file:///c%3A/b.ms", "in b"));
+		assert changes == 2 && connection.files().length == 1 && connection.files()[0].problems[0].message == "in b";
+		const d = new Document("bad\n");
+		const b = connection.open(d, "file:///C:/b.ms", "metascript");
+		assert b.diagnostics.count() == 1 && b.diagnostics.all(d)[0].from == 0;
+		const _e = d.splice({ from: 0, to: 0, text: "\n" });
+		const files = connection.files();
+		assert files.length == 1 && files[0].uri == "file:///C:/b.ms" && files[0].problems[0].line == 1;
+		b.close();
+		assert connection.files().length == 1 && connection.files()[0].problems[0].line == 0;
+		pipe.deliver("{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/publishDiagnostics\",\"params\":{\"uri\":\"file:///C:/b.ms\",\"diagnostics\":[]}}");
+		assert connection.files().length == 0 && changes == 3;
+		pipe.deliver(diagnose("file:///a.ms", "in a"));
+		pipe.over = true;
+		pipe.ready();
+		assert connection.files().length == 0;
 	}
 
 	test "a workspace edit reaches every open document it names and hands over the files that are not open" {
@@ -272,7 +313,7 @@ when (testBuild) {
 		const _b = connection.open(db, "file:///b.ms", "metascript");
 		pipe.deliver(INITIALIZED);
 		let found: Place[] | null = null;
-		const id = a.references(0, (p: Place[] | null): void => { found = p; });
+		const id = a.locate(Seek.References, 0, (p: Place[] | null): void => { found = p; });
 		const _e = db.splice({ from: 0, to: 0, text: "yy" });
 		pipe.deliver(`{"jsonrpc":"2.0","id":${id},"result":[{"uri":"file:///a.ms","range":${at(0, 0, 2)}},`
 			+ `{"uri":"file:///b.ms","range":${at(0, 4, 6)}},{"uri":"file:///c.ms","range":${at(0, 0, 2)}}]}`);
