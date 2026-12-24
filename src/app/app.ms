@@ -197,6 +197,7 @@ when (testBuild) {
 	import { VEvent } from "../../../neon/src/render/node";
 	import { KeyPlatform } from "../input/keymap";
 	import { textsIn } from "./components/ui/testing";
+	import { VoidWindow } from "./components/ui/voidWindow";
 	import { KeysContext } from "./keys";
 
 	const NO_CLIP: Clip = { write: (text: string): void => {}, read: (done: (text: string) => void): void => {} };
@@ -233,5 +234,53 @@ when (testBuild) {
 		flush();
 		assert !hinted() && handling(root, "onChangeText") === null;
 		dispose();
+	}
+
+	class AppWindow {
+		readonly asked: string[] = [];
+		readonly fake: MemoryDisk = new MemoryDisk();
+		readonly window: VoidWindow;
+
+		constructor() {
+			this.fake.put("a.txt", "one\n", "1");
+			this.fake.put("b.txt", "two\n", "1");
+			const search = (q: Query, openDoc: (key: string) => Document | null): ProjectResults => {
+				this.asked.push(q.text);
+				return { files: [{ key: "b.txt", hits: [{ line: 0, from: 1, to: 2, text: "two", textFrom: 0 }] }], matches: 1, limitReached: false };
+			};
+			const platform: Platform = { disk: { ...this.fake.disk(), search }, clip: NO_CLIP, fail: (m: string): void => {}, link: null, rootUri: null, processId: null };
+			this.window = new VoidWindow((host: Host, parent: HostNode, before: HostNode | null): void => { App(platform, "a.txt")(host, parent, before); });
+		}
+	}
+
+	test "quick open from the palette takes the keys, and the file picked takes them next" {
+		const { window, fake } = new AppWindow();
+		window.runFromPalette("quick open");
+		window.type("b.txt");
+		window.press("Enter");
+		window.type("x");
+		window.runFromPalette("save");
+		assert fake.stored.join("|") == "b.txt=xtwo\n", fake.stored.join("|");
+	}
+
+	test "the project search from the palette takes the keys, and the hit opened takes them next" {
+		const { window, fake, asked } = new AppWindow();
+		window.runFromPalette("project search");
+		window.type("w");
+		window.press("Enter");
+		window.press("Enter");
+		window.type("x");
+		window.runFromPalette("save");
+		assert asked.join("|") == "w" && fake.stored.join("|") == "b.txt=txwo\n", `${asked.join("|")}; ${fake.stored.join("|")}`;
+	}
+
+	test "the problems panel from the palette takes the keys, and Escape gives them back to the text" {
+		const { window, fake } = new AppWindow();
+		window.runFromPalette("project diagnostics");
+		window.type("x");
+		window.press("Escape");
+		window.type("y");
+		window.runFromPalette("save");
+		assert fake.stored.join("|") == "a.txt=yone\n", fake.stored.join("|");
 	}
 }

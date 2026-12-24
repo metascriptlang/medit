@@ -45,7 +45,7 @@ export function TextArea(props: {
 	commands: EditorCommands;
 	pointer: EditorPointer;
 	sized: (area: Area) => void;
-	focusAsked: Accessor<int32>;
+	attach: (area: ViewHandle | null) => void;
 	keyUp: (ctrl: boolean) => void;
 	children: NeonNode;
 }): NeonNode {
@@ -76,22 +76,14 @@ export function TextArea(props: {
 			return null;
 		},
 	);
-	let area: ViewHandle | null = null;
-	createEffect<int32>(
-		(prev: int32 | null): int32 => props.focusAsked(),
-		(asked: int32, prev: int32 | null): Cleanup | null => {
-			if (prev !== null && area !== null) { (area as ViewHandle).focus(); }
-			return null;
-		},
-	);
 	return <View
 		style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0, pointerEvents: "box-only" }}
 		focusable
 		ref={(handle: ViewHandle): void => {
-			area = handle;
+			props.attach(handle);
 			onSettled((): Cleanup | null => {
 				handle.focus();
-				return (): void => { area = null; };
+				return (): void => { props.attach(null); };
 			});
 		}}
 		imeRect={{ x: caret().x, y: caret().y, width: surface.grid().cellWidth, height: surface.grid().rowHeight }}

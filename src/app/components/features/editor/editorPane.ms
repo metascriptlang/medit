@@ -5,7 +5,7 @@ import { createEffect } from "../../../../../../neon/src/core/effect";
 import { onCleanup } from "../../../../../../neon/src/core/cleanup";
 import { Cleanup } from "../../../../../../neon/src/core/types";
 import { Show } from "../../../../../../neon/src/macros/ui/flow";
-import { TextInputHandle, View } from "../../../../../../neon/src/components/primitives";
+import { TextInputHandle, View, ViewHandle } from "../../../../../../neon/src/components/primitives";
 import { Editor } from "../../../../model/core/editor";
 import { Edit } from "../../../../model/core/document";
 import { primaryRange, span } from "../../../../model/core/selection";
@@ -22,7 +22,6 @@ import { rowHolding } from "../../../../view/frame";
 import { Box } from "../../ui/overlay";
 import { useGrid } from "../../ui/grid";
 import { useKeys } from "../../../keys";
-import { createVersion } from "../../ui/tracked";
 import { CompletionPopup, MenuShown, createCompletionPlace } from "../completion/completionPopup";
 import { FindBar } from "../find/findBar";
 import { createFinder } from "../find/finder";
@@ -96,8 +95,10 @@ export function EditorPane(props: EditorPaneProps): NeonNode {
 	const ticks = createEditorTicks(editor, folds);
 	const notes = createNotes();
 	const highlight = fenceHighlighter();
-	const [refocused, refocus] = createVersion();
-	const focusAsked = createMemo<int32>((): int32 => asked() + refocused());
+	let text: ViewHandle | null = null;
+	const refocus = (): void => {
+		if (text !== null) { (text as ViewHandle).focus(); }
+	};
 	let jump = (from: int32, to: int32): void => {};
 	const assists = createAssists(
 		editor,
@@ -186,6 +187,13 @@ export function EditorPane(props: EditorPaneProps): NeonNode {
 			return null;
 		},
 	);
+	createEffect<int32>(
+		(prev: int32 | null): int32 => asked(),
+		(ask: int32, prev: int32 | null): Cleanup | null => {
+			if (prev !== null) { refocus(); }
+			return null;
+		},
+	);
 	createEffect<string>(
 		(prev: string | null): string => told(),
 		(message: string, prev: string | null): Cleanup | null => {
@@ -218,7 +226,7 @@ export function EditorPane(props: EditorPaneProps): NeonNode {
 				commands={commands}
 				pointer={pointer}
 				sized={(a: Area): void => { setArea(a); }}
-				focusAsked={focusAsked()}
+				attach={(handle: ViewHandle | null): void => { text = handle; }}
 				keyUp={workspace.keyUp}>
 				<HoverCard at={hover.at()} />
 				<CompletionPopup completer={completer} seen={assists.completions()} place={completion} />
