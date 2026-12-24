@@ -60,7 +60,11 @@ export function GutterRows(props: {
 	const grid = useGrid();
 	const look = useLook();
 	const toggleAt = (line: int32, offered: boolean): Toggle => folds.toggleAt(doc, line, offered);
-	return <View style={{ width: gutterWidth(doc.lineCount()) * grid().cellWidth }}>
+	const columns = createMemo<int32>((): int32 => {
+		props.frame();
+		return gutterWidth(doc.lineCount());
+	});
+	return <View style={{ width: columns() * grid().cellWidth }}>
 		{Repeat({
 			count: accessor((): number => props.frame().rows.length as number),
 			from: accessor((): number => props.frame().origin as number),
@@ -81,6 +85,8 @@ when (testBuild) {
 	import { flush } from "../../../../../../neon/src/core/runtime";
 	import { createSignal } from "../../../../../../neon/src/core/signal";
 	import { Inlay } from "../../../../model/assist/inlays";
+	import { mockHost } from "../../../../../../neon/src/render/host";
+	import { Style } from "../../../../../../neon/src/render/style";
 	import { Viewport } from "../../../../view/viewport";
 	import { framed, originAfter } from "../../../../view/frame";
 	import { HostWrites, mountedOn, textsIn, writeCountingHost } from "../../ui/testing";
@@ -117,5 +123,17 @@ when (testBuild) {
 		setCurrent(2);
 		flush();
 		assert writes.spans == 15;
+	}
+
+	test "the line numbers take one more cell when an edit gives the document its thousandth line" {
+		const doc = new Document(lines(999));
+		const [frame, setFrame] = createSignal<Frame>(frameAt(doc, 0, null));
+		const root = mountedOn(mockHost(), <GutterRows doc={doc} folds={new Folds(null)} frame={frame()} current={0} offered={false} />);
+		const width = (): float64 => (root.children[0].style as Style).width as float64;
+		assert width() == 60;
+		const _e = doc.splice({ from: 0, to: 0, text: "\n" });
+		setFrame(frameAt(doc, 0, frame()));
+		flush();
+		assert width() == 70;
 	}
 }
