@@ -1,5 +1,5 @@
 import { NeonNode } from "../../../../../../neon/src/render/node";
-import { NeonEvent } from "../../../../../../neon/src/render/event";
+import { NeonEvent, stopPropagation } from "../../../../../../neon/src/render/event";
 import { Accessor, createSignal } from "../../../../../../neon/src/core/signal";
 import { createMemo } from "../../../../../../neon/src/core/memo";
 import { createEffect, onSettled } from "../../../../../../neon/src/core/effect";
@@ -29,8 +29,9 @@ export function RenameField(props: {
 		match (e.key) {
 			"Escape" => { props.cancelled(); }
 			"Enter" => { props.confirmed(); }
-			_ => {}
+			_ => { return; }
 		}
+		e.stopPropagation();
 	};
 	return <Show when={props.shown()}>
 		<View style={{ position: "absolute", left: props.box().x, top: props.box().y, width: props.box().width }}>

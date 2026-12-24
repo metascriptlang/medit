@@ -45,10 +45,11 @@ export interface CommandParts {
 }
 
 // The editor's keys and commands: `key` routes a key press through the open lists, the
-// completion menu and signature help ahead of the keymap; `typed` inserts text as typing does.
+// completion menu and signature help ahead of the keymap, and answers whether one of them took it;
+// `typed` inserts text as typing does.
 export interface EditorCommands {
 	run: (name: string) => void;
-	key: (key: KeyPress, text: string) => void;
+	key: (key: KeyPress, text: string) => boolean;
 	typed: (text: string) => void;
 	palette: Palette;
 	paletteSeen: Accessor<int32>;
@@ -207,9 +208,10 @@ export function createEditorCommands(parts: CommandParts): EditorCommands {
 
 	return {
 		run,
-		key: (key: KeyPress, text: string): void => {
+		key: (key: KeyPress, text: string): boolean => {
 			hover.hide();
 			notes.quiet();
+			const chording = keymap.pendingChords() != "";
 			const signing = !completer.shown() && signer.shown();
 			const several = signing && (signer.help as SignatureHelp).signatures.length > 1;
 			const r = routed([
@@ -224,6 +226,7 @@ export function createEditorCommands(parts: CommandParts): EditorCommands {
 			if (r.by != LISTS) { outline.close(); }
 			if (r.take == Take.Run) { run(r.command); }
 			else if (r.take == Take.Insert) { typed(text); }
+			return r.take != Take.Nothing || chording || keymap.pendingChords() != "";
 		},
 		typed,
 		palette,

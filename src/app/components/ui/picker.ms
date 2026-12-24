@@ -1,5 +1,5 @@
 import { NeonNode } from "../../../../../neon/src/render/node";
-import { NeonEvent } from "../../../../../neon/src/render/event";
+import { NeonEvent, stopPropagation } from "../../../../../neon/src/render/event";
 import { Accessor, createSignal } from "../../../../../neon/src/core/signal";
 import { createEffect } from "../../../../../neon/src/core/effect";
 import { Cleanup } from "../../../../../neon/src/core/types";
@@ -53,6 +53,7 @@ export function Picker(props: {
 	const key = (e: NeonEvent): void => {
 		const k = listKeyOf(e.key);
 		if (k === null) { return; }
+		e.stopPropagation();
 		match (k as ListKey) {
 			ListKey.Confirm => { props.onConfirm(); }
 			ListKey.Cancel => { props.onCancel(); }

@@ -1,7 +1,7 @@
 import { onSettled } from "../../../../../../neon/src/core/effect";
 import { Cleanup } from "../../../../../../neon/src/core/types";
 import { NeonNode } from "../../../../../../neon/src/render/node";
-import { NeonEvent } from "../../../../../../neon/src/render/event";
+import { NeonEvent, stopPropagation } from "../../../../../../neon/src/render/event";
 import { Show } from "../../../../../../neon/src/macros/ui/flow";
 import { Text, TextInputHandle, View } from "../../../../../../neon/src/components/primitives";
 import { TextSpan } from "../../../../../../neon/src/render/hostTypes";
@@ -56,8 +56,9 @@ export function FindBar(props: {
 				finder.toggleWord();
 				props.moved();
 			}
-			_ => {}
+			_ => { return; }
 		}
+		e.stopPropagation();
 	};
 	const replaceKey = (e: NeonEvent): void => {
 		match (e.key) {
@@ -67,8 +68,9 @@ export function FindBar(props: {
 				else { finder.replace(); }
 				props.moved();
 			}
-			_ => {}
+			_ => { return; }
 		}
+		e.stopPropagation();
 	};
 	return <Show when={finder.shown()}>
 		<View

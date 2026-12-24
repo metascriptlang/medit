@@ -1,7 +1,7 @@
 import { onSettled } from "../../../../../../neon/src/core/effect";
 import { Cleanup } from "../../../../../../neon/src/core/types";
 import { NeonNode } from "../../../../../../neon/src/render/node";
-import { NeonEvent } from "../../../../../../neon/src/render/event";
+import { NeonEvent, stopPropagation } from "../../../../../../neon/src/render/event";
 import { Accessor, createSignal } from "../../../../../../neon/src/core/signal";
 import { createMemo } from "../../../../../../neon/src/core/memo";
 import { Editor } from "../../../../model/core/editor";
@@ -93,8 +93,9 @@ export function GoToBar(props: {
 		match (e.key) {
 			"Escape" => { props.cancelled(); }
 			"Enter" => { props.confirmed(); }
-			_ => {}
+			_ => { return; }
 		}
+		e.stopPropagation();
 	};
 	return <Show when={props.shown()}>
 		<View

@@ -1,5 +1,5 @@
 import { NeonNode } from "../../../../../../neon/src/render/node";
-import { NeonEvent } from "../../../../../../neon/src/render/event";
+import { NeonEvent, stopPropagation } from "../../../../../../neon/src/render/event";
 import { Accessor, createSignal } from "../../../../../../neon/src/core/signal";
 import { createMemo } from "../../../../../../neon/src/core/memo";
 import { createEffect, onSettled } from "../../../../../../neon/src/core/effect";
@@ -95,7 +95,8 @@ export function TextArea(props: {
 		onLayout={(e: NeonEvent): void => { props.sized({ width: e.width, height: e.height }); }}
 		onKeyDown={(e: NeonEvent): void => {
 			if (e.isComposing) { return; }
-			commands.key({ key: e.key, ctrl: e.ctrlKey, alt: e.altKey, shift: e.shiftKey, meta: e.metaKey }, e.text);
+			const taken = commands.key({ key: e.key, ctrl: e.ctrlKey, alt: e.altKey, shift: e.shiftKey, meta: e.metaKey }, e.text);
+			if (taken) { e.stopPropagation(); }
 		}}
 		onKeyUp={(e: NeonEvent): void => { props.keyUp(e.ctrlKey); }}
 		onTextInput={(e: NeonEvent): void => {
