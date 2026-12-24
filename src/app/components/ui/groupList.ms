@@ -49,6 +49,7 @@ when (testBuild) {
 	import { NeonEvent, neonEvent } from "../../../../../neon/src/render/event";
 	import { fireEventWith } from "../../../../../neon/src/render/host";
 	import { mounted, textsIn } from "./testing";
+	import { DEFAULT_LOOK } from "../../theme";
 	import { fitted, headerRow } from "../content/rowSpans";
 
 	test "a group list shows each header above its items and picks the first item from a header" {
@@ -59,7 +60,7 @@ when (testBuild) {
 			groups: accessor((): Groups<string> => groups),
 			selected,
 			capacity: accessor((): int32 => 3),
-			header: headerRow,
+			header: (key: string, count: int32, columns: int32): Row => headerRow(DEFAULT_LOOK, key, count, columns),
 			item: (item: string, columns: int32): Row => fitted([{ text: `  ${item}`, style: {} }], columns),
 			onPick: (k: int32): void => { picked = k; },
 		}));
