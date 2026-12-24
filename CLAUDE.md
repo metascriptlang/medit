@@ -113,8 +113,12 @@ export function SourcePane(path: string, text: string, clip: Clip): NeonNode {
   editor clean. `watchText` hears that edit before the editor is clean again, so a dirty mark reads
   `isDirty()` from `watch`, which hears cursor moves and saves too.
 - The pane stops the keys it takes; any other goes on to the nodes above it. Without `workspace` those
-  include the keys of tabs and pickers, without `save` ctrl+s: the embedder then stores
-  `doc.fileText()` and calls `markSaved()`. The keymap binds no Command chord, so on macOS they all go on.
+  include the keys of tabs and pickers, without `save` the save key: the embedder then stores
+  `textToSave(editor)`, which first trims and ends the text as the pane's own save does, and calls
+  `markSaved()` once it is stored.
+- A Mac and an iPad, in a browser there too, have the keymap of `src/input/appleKeys.ms`: command in
+  place of control, and other keys where that chord is not free. A test names the platform it presses
+  the keys of through `KeysContext`, because its default is the machine the test runs on.
 - A `Look` is read once, at mount. Its font must be monospaced: name a family the app has registered,
   because the default takes the window's font. `App` draws in `DEFAULT_LOOK`; what the pane draws
   reads `useLook()`, never the theme's constants.
