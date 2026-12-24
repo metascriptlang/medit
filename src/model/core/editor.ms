@@ -77,6 +77,15 @@ export class Editor {
 		return (): void => { this.watchers.delete(id); };
 	}
 
+	watchText(handler: () => void): () => void {
+		let heard = this.doc.version();
+		return this.watch((): void => {
+			if (this.doc.version() == heard) { return; }
+			heard = this.doc.version();
+			handler();
+		});
+	}
+
 	private changed(): void {
 		for (const w of this.watchers.values()) { w(); }
 	}
@@ -215,8 +224,11 @@ export class Editor {
 		this.depth -= 1;
 		if (this.depth > 0) { return; }
 		this.movedFrom(this.placedAtBegin);
+		if (this.pending.length > 0) { this.recordStep(); }
 		this.changed();
-		if (this.pending.length == 0) { return; }
+	}
+
+	private recordStep(): void {
 		const last = this.undos.length - 1;
 		if (this.group != "" && this.group == this.lastGroup && last >= 0 &&
 			this.undos[last].after.sameSelections(this.pendingBefore)) {
@@ -521,6 +533,45 @@ test "a watcher hears once per edit, move, undo and save, and stops when it lets
 	stop();
 	typed(e, "y");
 	assert heard == 4;
+}
+
+test "a text watcher hears once per edit, undo and redo whatever its cursors, and not a move or a save" {
+	const e = editorWith("ab\ncd\nef", [1, 4, 7]);
+	const heard: string[] = [];
+	const stop = e.watchText((): void => {
+		heard.push(`${e.doc.version()} ${e.doc.text()} ${e.selections.ranges[2].head} ${e.isDirty()}`);
+	});
+	typed(e, "X");
+	assert heard.length == 1 && heard[0] == "3 aXb\ncXd\neXf 10 true";
+	e.select({ ranges: [cursorAt(0), cursorAt(1), cursorAt(2)], primary: 0 });
+	e.markSaved();
+	e.markUnsaved();
+	assert heard.length == 1;
+	assert e.undo();
+	assert heard.length == 2 && heard[1] == "6 ab\ncd\nef 7 true";
+	assert e.redo();
+	assert heard.length == 3 && heard[2].startsWith("9 aXb\ncXd\neXf 10");
+	stop();
+	typed(e, "Y");
+	assert heard.length == 3;
+}
+
+test "a text watcher that edits or lets go inside the call leaves one undo step per edit and the others hearing" {
+	const e = editorWith("ab", [2]);
+	const heard: string[] = [];
+	let stopFirst = (): void => {};
+	stopFirst = e.watchText((): void => {
+		stopFirst();
+		e.replaceSelections("!");
+	});
+	const _stop = e.watchText((): void => { heard.push(e.doc.text()); });
+	e.replaceSelections("c");
+	assert e.doc.text() == "abc!" && heard.join(",") == "abc!";
+	e.replaceSelections("d");
+	assert heard.join(",") == "abc!,abc!d";
+	assert e.undo() && e.doc.text() == "abc!";
+	assert e.undo() && e.doc.text() == "abc";
+	assert e.undo() && e.doc.text() == "ab" && !e.canUndo();
 }
 
 test "edits at several places shift by what came before" {
