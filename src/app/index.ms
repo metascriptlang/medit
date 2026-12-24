@@ -504,6 +504,20 @@ when (testBuild) {
 		assert p.lines(1).startsWith("line 1,") && p.window.texts(1).includes("new") && p.caret(0) == 5;
 	}
 
+	test "a line break put in for a space above another pane's caret moves its line number and its place in the status line" {
+		const file = editorFor("a.txt", "a b\ncd\n");
+		file.replaceSelections("x");
+		const p = new FilePanes(file, true);
+		p.press(1, "ctrl+Home");
+		p.press(1, "ArrowDown");
+		for (const chord of ["ctrl+Home", "ArrowRight", "ArrowRight", "shift+ArrowRight", "Enter"]) { p.press(0, chord); }
+		assert file.doc.text() == "xa\nb\ncd\n" && p.caret(1) == 5;
+		const texts = p.window.texts(1);
+		assert texts[texts.length - 1].trim().endsWith("3:1");
+		const current = inColour(p.window.pane(1), DEFAULT_LOOK.currentNumber);
+		assert current.length == 1 && textsIn(current[0]).join("").trim() == "3";
+	}
+
 	test "a file kept with no pane of its own hears every edit, undo, redo and reload of its panes once, and is unsaved or clean right after" {
 		const file = editorFor("a.txt", "ab\n");
 		const heard: string[] = [];

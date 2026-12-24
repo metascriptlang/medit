@@ -39,12 +39,16 @@ export function StatusBar(props: {
 		const t = s.diagnostics.tally();
 		return serverPart(true, "", t.errors, t.warnings, s.status());
 	});
+	const place = createMemo<string>((): string => {
+		ticks.version();
+		return caretPlace(doc, ticks.selections());
+	});
 	const row = createMemo<Row>((): Row => {
 		const help = goTo.help();
 		const left = help !== null
 			? ` ${help as string}`
 			: filePart(props.path(), ticks.dirty(), notes.loud(), notes.saved()) + server();
-		const right = `${caretPlace(doc, ticks.selections())} `;
+		const right = `${place()} `;
 		const loud = help === null && notes.loud() !== null;
 		return { spans: [{ text: statusLine(left, right, props.columns()), style: { color: loud ? look.caret : look.muted } }] };
 	});
