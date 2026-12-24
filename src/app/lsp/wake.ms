@@ -1,11 +1,11 @@
-@include("./wake.h");
-@compile("./wake.c");
+@include("./serverProcess.h");
 
 import { onWake } from "../../../../ion/src/index";
+import { ionWakeLoop } from "../../../../ion/src/platform/bridge.h";
 
-extern function serverWireWake(): void;
+extern function serverSetWake(wake: CFunction<() => void>): void;
 
 export function onServerOutput(handler: () => void): void {
-	serverWireWake();
+	serverSetWake(ionWakeLoop);
 	onWake(handler);
 }
