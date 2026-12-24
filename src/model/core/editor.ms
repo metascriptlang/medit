@@ -235,7 +235,7 @@ export class Editor {
 		this.redos = [];
 	}
 
-	change(edits: Span<Edit>): Change[] {
+	change(edits: Readonly<Span<Edit>>): Change[] {
 		if (this.depth == 0) {
 			throw new Error("Editor.change: an edit needs an open transaction");
 		}
@@ -259,7 +259,7 @@ export class Editor {
 		return applied;
 	}
 
-	replaceEach(texts: Span<string>): void {
+	replaceEach(texts: Readonly<Span<string>>): void {
 		const ranges = this.selections.ranges;
 		if (texts.length != ranges.length) {
 			throw new Error(
