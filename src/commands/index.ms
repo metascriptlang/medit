@@ -162,6 +162,8 @@ when (testBuild) {
 		c("delete", "abc", [1], "ac @1"),
 		c("deleteWordLeft", "ab cd ef", [5], "ab  ef @3"),
 		c("deleteWordRight", "ab cd ef", [3], "ab  ef @3"),
+		c("deleteToRowStart", "ab\n  cd ef", [8], "ab/ef @3"),
+		c("deleteToRowEnd", "ab cd\nef", [2], "ab/ef @2"),
 		c("deleteSubwordLeft", "fooBarBaz", [6], "fooBaz @3"),
 		c("deleteSubwordRight", "fooBarBaz", [3], "fooBaz @3"),
 		c("newlineBelow", "  a\nb", [2], "  a/  /b @6"),

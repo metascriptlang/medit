@@ -45,7 +45,7 @@ function docStart(doc: Document, at: int32): int32 { return 0; }
 
 function docEnd(doc: Document, at: int32): int32 { return doc.length(); }
 
-function rowAt(doc: Document, cx: Context, at: int32): VisualRow {
+export function rowAt(doc: Document, cx: Context, at: int32): VisualRow {
 	const rows = rowsOf(doc, doc.lineOf(at), cx.wrapWidth(), [], cx.folds.shown(doc));
 	return rows[rowIndexOf(rows, at)];
 }

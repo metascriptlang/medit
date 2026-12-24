@@ -4,7 +4,9 @@ import { indentEnd, nextCluster, prevCluster, subwordLeft, subwordRight, wordLef
 import { BlockComment, DocComment } from "../model/core/language";
 import { Sel, cursorAt, end, isEmpty, span, start } from "../model/core/selection";
 import { pairAround, typeText } from "../model/editing/pairs";
+import { VisualRow } from "../view/wrap";
 import { Command, CommandTable, Context } from "./context";
+import { rowAt } from "./motions";
 import { Target, deleteEach, rewriteLines, touchedLines } from "./shared";
 
 const OUTDENT_SPACES: int32 = 4;
@@ -233,6 +235,12 @@ function deleteToward(group: string, by: Target): Command {
 	};
 }
 
+function deleteInRow(edge: (r: VisualRow) => int32): Command {
+	return (e: Editor, cx: Context): void => {
+		deleteToward("", (doc: Document, at: int32): int32 => edge(rowAt(doc, cx, at)))(e, cx);
+	};
+}
+
 export function addTypingCommands(table: CommandTable): void {
 	table.set("newline", newline);
 	table.set("tab", tab);
@@ -249,6 +257,8 @@ export function addTypingCommands(table: CommandTable): void {
 	table.set("delete", deleteToward("delete", nextCluster));
 	table.set("deleteWordLeft", deleteToward("", wordLeft));
 	table.set("deleteWordRight", deleteToward("", wordRight));
+	table.set("deleteToRowStart", deleteInRow((r: VisualRow): int32 => r.from));
+	table.set("deleteToRowEnd", deleteInRow((r: VisualRow): int32 => r.to));
 	table.set("deleteSubwordLeft", deleteToward("", subwordLeft));
 	table.set("deleteSubwordRight", deleteToward("", subwordRight));
 }
@@ -256,6 +266,7 @@ export function addTypingCommands(table: CommandTable): void {
 when (testBuild) {
 	import { editorAt } from "../model/testing";
 	import { addHistoryCommands } from "./history";
+	import { addMotionCommands } from "./motions";
 	import { heads, runner } from "./testing";
 
 	function docEditor(text: string, at: int32, open: string): Editor {
@@ -489,6 +500,24 @@ when (testBuild) {
 		assert del.doc.text() == "foo";
 		run(del, "undo");
 		assert del.doc.text() == "foo baz";
+	}
+
+	test "deleting to the row's start or end stops at the wrapped row's, from each cursor and in one step" {
+		const run = runner([addTypingCommands, addMotionCommands, addHistoryCommands]);
+		const e = editorAt("  ab cd\nef gh", [4, 10]);
+		run(e, "deleteToRowEnd");
+		assert e.doc.text() == "  ab\nef" && heads(e) == "4,7";
+		run(e, "deleteToRowStart");
+		assert e.doc.text() == "\n" && heads(e) == "0,1";
+		run(e, "undo");
+		assert e.doc.text() == "  ab\nef";
+		run(e, "toggleWrap");
+		const wrapped = editorAt("aaaa bbbb cccc", [7]);
+		run(wrapped, "deleteToRowEnd");
+		assert wrapped.doc.text() == "aaaa bbcccc" && heads(wrapped) == "7";
+		run(wrapped, "undo");
+		run(wrapped, "deleteToRowStart");
+		assert wrapped.doc.text() == "aaaa bb cccc" && heads(wrapped) == "5";
 	}
 
 	test "tab over lines indents each line once and outdent takes it back" {
