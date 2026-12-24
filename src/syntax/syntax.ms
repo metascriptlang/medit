@@ -137,6 +137,7 @@ export class Syntax {
 	private parsed: int32;
 	private tones: Vec<Tone>;
 	private checks: Vec<Check[]>;
+	private closed: boolean = false;
 
 	constructor() {
 		let offset = 0;
@@ -156,7 +157,10 @@ export class Syntax {
 		}
 	}
 
-	close(): void { syntaxFree(this.handle); }
+	close(): void {
+		syntaxFree(this.handle);
+		this.closed = true;
+	}
 
 	private text(copy: (into: Span<uint8>) => int64): string {
 		let bytes: Vec<uint8> = new Array(64);
@@ -219,6 +223,7 @@ export class Syntax {
 	}
 
 	sync(doc: Document): void {
+		if (this.closed) { throw new Error("Syntax.sync: the parser is closed"); }
 		if (doc.version() == this.parsed) { return; }
 		const changes = doc.changesSince(this.parsed);
 		if (changes === null) {

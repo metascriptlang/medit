@@ -50,9 +50,20 @@ when (testBuild) {
 	import { Platform, PlatformContext } from "../../../platform";
 	import { WorkspaceContext } from "../../../services/workspace";
 	import { mounted } from "../../ui/testing";
-	import { MockNode } from "../../../../../../neon/src/render/host";
+	import { MockNode, fireEventWith } from "../../../../../../neon/src/render/host";
+	import { neonEvent } from "../../../../../../neon/src/render/event";
+	import { Syntax } from "../../../../syntax/syntax";
 
 	const NO_CLIP: Clip = { write: (text: string): void => {}, read: (done: (text: string) => void): void => {} };
+
+	function isFreed(item: Item): boolean {
+		try {
+			(item.syntax as Syntax).sync(item.file.editor.doc);
+		} catch (e) {
+			return true;
+		}
+		return false;
+	}
 
 	test "the stack shows one pane, the active file's, and none once every file is closed" {
 		const fake = new MemoryDisk();
@@ -78,5 +89,33 @@ when (testBuild) {
 		flush();
 		assert panes() == 0 && docs.keys().length == 0;
 		dispose();
+	}
+
+	test "a closed file's parser is freed once its pane is gone, and an open one's with the documents" {
+		const fake = new MemoryDisk();
+		fake.put("a.ms", "let a = 1;\n", "1");
+		fake.put("b.ms", "let b = 1;\n", "1");
+		const platform: Platform = { disk: fake.disk(), clip: NO_CLIP, fail: (m: string): void => {}, link: null, rootUri: null, processId: null };
+		const [docs, dispose] = createRoot<[Documents, () => void]>((d: () => void): [Documents, () => void] =>
+			[new Documents(platform, "b.ms", (): void => {}), d]);
+		assert docs.bench.open("a.ms") === null;
+		const root = mounted(<PlatformContext value={platform}>
+			<WorkspaceContext value={noWorkspace()}>
+				<EditorStack documents={docs} focusAsked={0} />
+			</WorkspaceContext>
+		</PlatformContext>);
+		const pane = root.children.filter((c: MockNode): boolean => c.tag == "view")[0];
+		fireEventWith(pane.children[0], "onLayout", { ...neonEvent("layout"), width: 400, height: 200 });
+		flush();
+		const a = docs.item("a.ms");
+		const b = docs.item("b.ms");
+		a.file.editor.replaceSelections("const c = 2; ");
+		docs.bench.close("a.ms");
+		docs.bench.close("a.ms");
+		assert docs.keys().length == 2 && !isFreed(a);
+		flush();
+		assert docs.keys().join(",") == "b.ms" && isFreed(a) && !isFreed(b);
+		dispose();
+		assert isFreed(b);
 	}
 }

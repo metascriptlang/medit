@@ -2,6 +2,8 @@ import { Accessor, Setter, createSignal } from "../../../../neon/src/core/signal
 import { createMemo } from "../../../../neon/src/core/memo";
 import { createRoot } from "../../../../neon/src/core/owner";
 import { onCleanup } from "../../../../neon/src/core/cleanup";
+import { createEffect } from "../../../../neon/src/core/effect";
+import { Cleanup } from "../../../../neon/src/core/types";
 import { Editor } from "../../model/core/editor";
 import { acceptLater } from "../../model/core/lateEdits";
 import { OpenFile, Workbench } from "../../model/workspace/workbench";
@@ -31,6 +33,7 @@ export interface Item {
 function itemFor(file: OpenFile, session: Session | null, serverNote: string): Item {
 	const syntax = syntaxFor(file.key, file.editor.doc);
 	return createRoot<Item>((dispose: () => void): Item => {
+		onCleanup((): void => { if (syntax !== null) { (syntax as Syntax).close(); } });
 		const edits = createTick((changed: () => void): () => void => file.editor.watch(changed));
 		const dirty = createMemo<boolean>((): boolean => {
 			edits();
@@ -61,6 +64,7 @@ export class Documents {
 	readonly keys: Accessor<string[]>;
 	readonly active: Accessor<string>;
 	private items: Map<string, Item> = new Map<string, Item>();
+	private leaving: Item[] = [];
 	private moved: () => void = (): void => {};
 
 	constructor(platform: Platform, first: string | null, onMoved: () => void) {
@@ -74,7 +78,7 @@ export class Documents {
 			closed: (file: OpenFile): void => {
 				const item = this.items.get(file.key) as Item;
 				if (item.session !== null) { (item.session as Session).close(); }
-				item.dispose();
+				this.leaving.push(item);
 				this.items.delete(file.key);
 			},
 			moved: (): void => { this.moved(); },
@@ -94,6 +98,13 @@ export class Documents {
 			setActive(this.activeKey());
 			onMoved();
 		};
+		// An effect runs once the panes of the closed files, which read their items, are gone.
+		createEffect<string[]>((prev: string[] | null): string[] => keys(), (now: string[], prev: string[] | null): Cleanup | null => {
+			for (const item of this.leaving) { item.dispose(); }
+			this.leaving = [];
+			return null;
+		});
+		onCleanup((): void => { for (const [_key, item] of this.items) { item.dispose(); } });
 		const polling = setInterval((): void => { this.bench.checkDisk(); }, DISK_POLL_MS);
 		onCleanup((): void => { clearInterval(polling); });
 	}
