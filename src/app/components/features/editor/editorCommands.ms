@@ -8,10 +8,11 @@ import { Diagnostic } from "../../../../model/assist/diagnostics";
 import { Expander } from "../../../../model/navigation/expand";
 import { Folds } from "../../../../model/navigation/folds";
 import { Palette } from "../../../../model/workspace/palette";
-import { Workspace } from "../../../../model/workspace/workspace";
+import { Workspace, noWorkspace } from "../../../../model/workspace/workspace";
 import { KeyPress, completionKeymap, defaultKeymap, listKeymap, signatureKeymap } from "../../../../input/keymap";
 import { Take, routed } from "../../../../input/keyRoute";
 import { Clip, Context, commands, insertText } from "../../../../commands/index";
+import { workspaceCommands } from "../../../../commands/workspaceCommands";
 import { Session } from "../../../../lsp/session";
 import { createVersion } from "../../ui/tracked";
 import { Finder } from "../find/finder";
@@ -25,7 +26,8 @@ import { ViewportState } from "./viewportState";
 
 const LISTS = 0;
 
-// What the commands of one editor act on.
+// What the commands of one editor act on. Without a workspace or a save, the commands that need one
+// are not there: the palette does not list them and their keys are not taken.
 export interface CommandParts {
 	editor: Editor;
 	folds: Folds;
@@ -38,9 +40,9 @@ export interface CommandParts {
 	goTo: GoTo;
 	finder: Finder;
 	session: Session | null;
-	workspace: Workspace;
+	workspace: Workspace | null;
 	clip: Clip;
-	save: (text: string) => string | null;
+	save: ((text: string) => string | null) | null;
 	fail: (message: string) => void;
 }
 
@@ -63,8 +65,15 @@ export function createEditorCommands(parts: CommandParts): EditorCommands {
 	const { editor, viewport, assists, hover, notes, session } = parts;
 	const { completer, signer, occurrences, references, actions, outline } = assists;
 	const doc = editor.doc;
+	const workspace = parts.workspace === null ? noWorkspace() : parts.workspace as Workspace;
 	const table = commands();
-	const keymap = defaultKeymap();
+	const absent: string[] = [];
+	if (parts.workspace === null) {
+		for (const name of workspaceCommands().keys()) { absent.push(name); }
+	}
+	if (parts.save === null) { absent.push("save"); }
+	for (const name of absent) { table.delete(name); }
+	const keymap = defaultKeymap(absent);
 	const listKeys = listKeymap();
 	const menuKeys = completionKeymap();
 	const signKeys = signatureKeymap(false);
@@ -98,7 +107,7 @@ export function createEditorCommands(parts: CommandParts): EditorCommands {
 			},
 		},
 		save: (text: string): string | null => {
-			const refusal = parts.save(text);
+			const refusal = (parts.save as (text: string) => string | null)(text);
 			notes.stored(refusal);
 			if (refusal === null && session !== null) { (session as Session).saved(); }
 			return refusal;
@@ -173,9 +182,9 @@ export function createEditorCommands(parts: CommandParts): EditorCommands {
 			outline.close();
 			palette.open();
 		},
-		workspace: parts.workspace,
+		workspace,
 		navigate: (back: boolean): void => {
-			if (!parts.history.navigate(back)) { parts.workspace.navigate(back); }
+			if (!parts.history.navigate(back)) { workspace.navigate(back); }
 		},
 		goToLine: parts.goTo.open,
 		expander: parts.expander,

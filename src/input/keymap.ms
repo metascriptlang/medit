@@ -85,7 +85,7 @@ export class Keymap {
 	}
 }
 
-export function defaultKeymap(): Keymap {
+export function defaultKeymap(without: string[] = []): Keymap {
 	const keymap = new Keymap();
 	const bindings: Array<[string, string]> = [
 		["ArrowLeft", "left"], ["ArrowRight", "right"], ["ArrowUp", "up"], ["ArrowDown", "down"],
@@ -152,7 +152,9 @@ export function defaultKeymap(): Keymap {
 		["alt+ArrowLeft", "goBack"], ["alt+ArrowRight", "goForward"],
 		["alt+shift+ArrowRight", "expandSelection"], ["alt+shift+ArrowLeft", "shrinkSelection"],
 	];
-	for (const [sequence, command] of bindings) { keymap.bind(sequence, command); }
+	for (const [sequence, command] of bindings) {
+		if (!without.includes(command)) { keymap.bind(sequence, command); }
+	}
 	return keymap;
 }
 
