@@ -45,6 +45,7 @@ export function Field(props: {
 		placeholder={props.placeholder}
 		placeholderTextColor={look.muted}
 		ref={props.ref}
+		blurOnSubmit={false}
 		onChangeText={props.onChangeText}
 		onKeyDown={fieldKeys(props.onKeyDown)}
 	/>;
