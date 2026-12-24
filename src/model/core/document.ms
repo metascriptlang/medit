@@ -1,4 +1,7 @@
 import { Rope } from "../../text/rope";
+import { Change, Edit } from "./edit";
+
+export { Change, Edit } from "./edit";
 
 export const LOG_SIZE: int32 = 256;
 
@@ -7,21 +10,9 @@ function breaksWithCrlf(this text: string): boolean {
 	return at > 0 && text.byteAt(at - 1) == "\r".code;
 }
 
-export struct Edit {
-	from: int32;
-	to: int32;
-	text: string;
-}
-
 export struct TextRange {
 	from: int32;
 	to: int32;
-}
-
-export struct Change {
-	from: int32;
-	removed: int32;
-	inserted: int32;
 }
 
 export struct Point {
