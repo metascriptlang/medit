@@ -20,8 +20,8 @@ export const PICKER_ROWS: int32 = 16;
 // A picker's box, centred in `areaWidth` at `y`: `columns` cells wide inside its padding, and as
 // tall as `count` rows up to `capacity`.
 export function pickerBox(columns: int32, count: int32, capacity: int32, y: float64, areaWidth: float64, cellWidth: float64, rowHeight: float64, padding: float64): Box {
-	const width = columns * cellWidth + 2 * padding;
-	return { x: Math.max(0, (areaWidth - width) / 2), y, width, height: Math.min(count, capacity) * rowHeight };
+	const width = Math.min(areaWidth, columns * cellWidth + 2 * padding);
+	return { x: (areaWidth - width) / 2, y, width, height: Math.min(count, capacity) * rowHeight };
 }
 
 // A field over a window of rows. It holds the text typed while it is shown and starts empty each
@@ -107,7 +107,8 @@ when (testBuild) {
 	test "a picker is placed by its box, centred, its list as tall as its rows" {
 		const b = pickerBox(20, 30, 16, 18, 400, 10, 20, 6);
 		assert b.width == 212 && b.x == 94 && b.y == 18 && b.height == 320;
-		assert pickerBox(20, 3, 16, 18, 100, 10, 20, 6).x == 0 && pickerBox(20, 3, 16, 18, 100, 10, 20, 6).height == 60;
+		const narrow = pickerBox(20, 3, 16, 18, 100, 10, 20, 6);
+		assert narrow.x == 0 && narrow.width == 100 && narrow.height == 60;
 	}
 
 	test "a picker lists its rows, routes its keys, reports its text and starts empty when shown again" {

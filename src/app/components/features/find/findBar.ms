@@ -1,4 +1,5 @@
 import { onSettled } from "../../../../../../neon/src/core/effect";
+import { Accessor } from "../../../../../../neon/src/core/signal";
 import { Cleanup } from "../../../../../../neon/src/core/types";
 import { NeonNode } from "../../../../../../neon/src/render/node";
 import { NeonEvent, stopPropagation } from "../../../../../../neon/src/render/event";
@@ -10,6 +11,7 @@ import { Field } from "../../ui/field";
 import { toggleSpan } from "../../content/rowSpans";
 import { Finder } from "./finder";
 
+const WIDTH: float64 = 360;
 const NOTE_SMALLER: float64 = 2;
 
 function status(look: Look, finder: Finder, moved: () => void): TextSpan[] {
@@ -27,6 +29,7 @@ function status(look: Look, finder: Finder, moved: () => void): TextSpan[] {
 
 export function FindBar(props: {
 	finder: Finder;
+	room: Accessor<float64>;
 	moved: () => void;
 	closed: () => void;
 }): NeonNode {
@@ -78,7 +81,7 @@ export function FindBar(props: {
 				position: "absolute",
 				top: 0,
 				right: look.padding * 2,
-				width: 360,
+				width: Math.min(WIDTH, props.room() - look.padding * 4),
 				padding: 6,
 				gap: 4,
 				backgroundColor: look.panel,

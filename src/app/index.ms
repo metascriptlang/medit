@@ -30,7 +30,7 @@ when (testBuild) {
 		readonly heard: string[] = [];
 		focused: MockNode | null = null;
 
-		constructor(panes: NeonNode) {
+		constructor(panes: NeonNode, private width: float64 = 700) {
 			const host: Host = {
 				...mockHost(),
 				focus: (node: HostNode, on: boolean): void => { this.focus(node as unknown as MockNode); },
@@ -48,7 +48,7 @@ when (testBuild) {
 		}
 
 		private layOut(n: MockNode): void {
-			const size: NeonEvent = { ...neonEvent("layout"), width: 700, height: 350 };
+			const size: NeonEvent = { ...neonEvent("layout"), width: this.width, height: 350 };
 			fireEventWith(n, "onLayout", size);
 			for (const c of n.children) { this.layOut(c); }
 		}
@@ -290,6 +290,16 @@ when (testBuild) {
 			}
 			follow(target, into);
 		}
+	}
+
+	test "the find bar and the palette of a narrow pane stay inside it" {
+		const w = new EmbedderWindow(<EmbeddedPane editor={editorFor("a.txt", "ab\n")} path="a.txt" clip={NO_CLIP} />, 200);
+		const barWidth = (): float64 => styleOf(((w.focused as MockNode).parent as MockNode)).width as float64;
+		w.press("ctrl+f");
+		assert barWidth() == 200 - DEFAULT_LOOK.padding * 4;
+		w.press("Escape");
+		w.press("F1");
+		assert barWidth() == 200;
 	}
 
 	test "a pane that is not active takes no room, and shows its text again with the focus once it is" {
