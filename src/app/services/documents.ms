@@ -35,7 +35,10 @@ export interface Item {
 function itemFor(file: OpenFile, session: Session | null, serverNote: string): Item {
 	const syntax = syntaxFor(file.key, file.editor.doc);
 	return createRoot<Item>((dispose: () => void): Item => {
-		onCleanup((): void => { if (syntax !== null) { (syntax as Syntax).close(); } });
+		onCleanup((): void => {
+			if (syntax !== null) { (syntax as Syntax).close(); }
+			file.editor.close();
+		});
 		const edits = createTick((changed: () => void): () => void => file.editor.watch(changed));
 		const dirty = createMemo<boolean>((): boolean => {
 			edits();
@@ -263,6 +266,19 @@ when (testBuild) {
 		assert docs.item("b.ms").reveal() == 3;
 		docs.bench.close("b.ms");
 		assert docs.activeItem() !== null && (docs.activeItem() as Item).file.key == "a.ms";
+		dispose();
+	}
+
+	test "a closed file's editor lets go of its text once its pane is gone" {
+		const [docs, dispose] = documentsOver(filled(), [0]);
+		const _a = docs.bench.open("a.ms");
+		const editor = docs.item("a.ms").file.editor;
+		docs.bench.close("a.ms");
+		editor.replaceSelections("x");
+		flush();
+		let refused = false;
+		try { editor.replaceSelections("y"); } catch (e) { refused = true; }
+		assert refused && editor.doc.text() == "xalpha\n";
 		dispose();
 	}
 
