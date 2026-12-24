@@ -91,6 +91,10 @@ const loose: Query = { text: "BETA) + 42", caseSensitive: false, wholeWord: true
 start = performance.now();
 const looseHits = allMatches(doc, loose).length;
 console.log(`find all, any case, whole word: ${millisecondsSince(start)} ms for ${looseHits} matches`);
+const beyondAscii: Query = { text: "TIẾNG VIỆT", caseSensitive: false, wholeWord: true };
+start = performance.now();
+const beyondAsciiHits = allMatches(doc, beyondAscii).length;
+console.log(`find all, any case, letters outside ASCII: ${millisecondsSince(start)} ms for ${beyondAsciiHits} matches`);
 start = performance.now();
 sum += doc.fileText().byteLength;
 console.log(`file text for a save, CRLF restored: ${millisecondsSince(start)} ms (${sum})`);
