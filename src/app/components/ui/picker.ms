@@ -57,7 +57,10 @@ export function Picker(props: {
 		if (k === null) { return; }
 		e.stopPropagation();
 		match (k as ListKey) {
-			ListKey.Confirm => { props.onConfirm(); }
+			ListKey.Confirm => {
+				setQuery("");
+				props.onConfirm();
+			}
 			ListKey.Cancel => { props.onCancel(); }
 			_ => { props.onMove(moveOf(k as ListKey) as MenuMove); }
 		}

@@ -76,4 +76,14 @@ when (testBuild) {
 		w.type("z");
 		assert editor.doc.text() == "a\nxzb\nc\n", editor.doc.text();
 	}
+
+	test "the palette opened from the palette starts empty and runs the next command picked" {
+		const editor = editorFor("a.txt", "a\nb\n");
+		const w = windowOf(editor);
+		w.runFromPalette("palette");
+		w.type("select all");
+		w.press("Enter");
+		w.type("x");
+		assert editor.doc.text() == "x", editor.doc.text();
+	}
 }
