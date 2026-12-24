@@ -14,6 +14,7 @@ when (testBuild) {
 	import { dirname, join, normalize } from "std/fs/path";
 	import { Host, HostNode, MockNode, NeonNode, fireEvent, fireEventWith, mockHost, mockNode, render } from "../../../neon/src/render/host";
 	import { flush } from "../../../neon/src/core/runtime";
+	import { createSignal } from "../../../neon/src/core/signal";
 	import { NeonEvent, neonEvent } from "../../../neon/src/render/event";
 	import { Style } from "../../../neon/src/render/style";
 	import { View } from "../../../neon/src/components/primitives";
@@ -36,10 +37,14 @@ when (testBuild) {
 			};
 			render(<View onKeyDown={(e: NeonEvent): void => { this.heard.push(chordOf(e)); }}>{panes}</View>, host, this.root as unknown as HostNode);
 			flush();
-			this.layOut(this.root);
-			flush();
-			this.layOut(this.root);
-			flush();
+			this.layOutAll();
+		}
+
+		layOutAll(): void {
+			for (let i = 0; i < 2; i++) {
+				this.layOut(this.root);
+				flush();
+			}
 		}
 
 		private layOut(n: MockNode): void {
@@ -283,6 +288,21 @@ when (testBuild) {
 			}
 			follow(target, into);
 		}
+	}
+
+	test "a pane that is not active takes no room, and shows its text again with the focus once it is" {
+		const [active, setActive] = createSignal<boolean>(false);
+		const [asked, ask] = createSignal<int32>(0);
+		const w = new EmbedderWindow(<EmbeddedPane editor={editorFor("a.txt", "ab\n")} path="a.txt" clip={NO_CLIP} active={active()} focusAsked={asked()} />);
+		assert styleOf(w.pane(0)).display == "none" && w.texts(0).length == 0 && w.focused === null;
+		setActive(true);
+		flush();
+		w.layOutAll();
+		assert styleOf(w.pane(0)).display == "flex" && w.texts(0).includes("ab") && w.focused === w.area(0);
+		w.focus(w.root);
+		ask(1);
+		flush();
+		assert w.focused === w.area(0);
 	}
 
 	test "the index brings in no window, picker, disk or platform, and the pane takes no colour or size around its look" {
