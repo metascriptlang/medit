@@ -10,6 +10,6 @@ if (!mono.ok) { throw new Error(`medic: the bundled font did not load: ${mono.er
 
 // voidRun returns at once on Android while the activity keeps running, so nothing may exit after it.
 runCanvas(
-	{ ...canvasOptions(1024, 768), font: "JetBrains Mono", fontBytes: mono.value },
+	{ ...canvasOptions(1024, 768), font: "JetBrains Mono", fontBytes: [...mono.value] },
 	(): NeonNode => App(diskHost(cwd(), null, null), null),
 );
