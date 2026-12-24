@@ -1,3 +1,10 @@
+import { appleBindings, appleLabel } from "./appleKeys";
+
+export enum KeyPlatform {
+	Apple,
+	Other,
+}
+
 export struct KeyPress {
 	key: string;
 	ctrl: boolean;
@@ -24,14 +31,34 @@ export function chordOf(k: KeyPress): string {
 		_ when k.key.length == 1 => k.key.toLowerCase(),
 		_ => k.key,
 	};
-	return (k.ctrl ? "ctrl+" : "") + (k.alt ? "alt+" : "") + (k.shift ? "shift+" : "") +
-		(k.meta ? "meta+" : "") + key;
+	return (k.ctrl ? "ctrl+" : "") + (k.meta ? "meta+" : "") + (k.alt ? "alt+" : "") +
+		(k.shift ? "shift+" : "") + key;
+}
+
+// The key a press stands for. The text system of a Mac and an iPad reads these control chords as
+// the arrows and the delete keys, in every field and list.
+export function keyMeant(k: KeyPress, platform: KeyPlatform): KeyPress {
+	if (platform != KeyPlatform.Apple || !k.ctrl || k.meta || k.alt || k.shift) { return k; }
+	const as = (key: string, meta: boolean): KeyPress => ({ key, ctrl: false, alt: false, shift: false, meta });
+	return match (k.key) {
+		"a" => as("ArrowLeft", true),
+		"e" => as("ArrowRight", true),
+		"b" => as("ArrowLeft", false),
+		"f" => as("ArrowRight", false),
+		"p" => as("ArrowUp", false),
+		"n" => as("ArrowDown", false),
+		"h" => as("Backspace", false),
+		"d" => as("Delete", false),
+		_ => k,
+	};
 }
 
 export class Keymap {
 	private bindings: Map<string, string> = new Map<string, string>();
 	private prefixes: Set<string> = new Set<string>();
 	private pending: string = "";
+
+	constructor(private platform: KeyPlatform = KeyPlatform.Other) {}
 
 	bind(sequence: string, command: string): void {
 		let space = sequence.indexOf(" ");
@@ -83,10 +110,17 @@ export class Keymap {
 		}
 		return out;
 	}
+
+	labels(): Map<string, string> {
+		const out = new Map<string, string>();
+		for (const [command, sequence] of this.firstKeys()) {
+			out.set(command, this.platform == KeyPlatform.Apple ? appleLabel(sequence) : sequence);
+		}
+		return out;
+	}
 }
 
-export function defaultKeymap(without: string[] = []): Keymap {
-	const keymap = new Keymap();
+function bindingsOn(platform: KeyPlatform): Array<[string, string]> {
 	const bindings: Array<[string, string]> = [
 		["ArrowLeft", "left"], ["ArrowRight", "right"], ["ArrowUp", "up"], ["ArrowDown", "down"],
 		["shift+ArrowLeft", "selectLeft"], ["shift+ArrowRight", "selectRight"],
@@ -152,7 +186,12 @@ export function defaultKeymap(without: string[] = []): Keymap {
 		["alt+ArrowLeft", "goBack"], ["alt+ArrowRight", "goForward"],
 		["alt+shift+ArrowRight", "expandSelection"], ["alt+shift+ArrowLeft", "shrinkSelection"],
 	];
-	for (const [sequence, command] of bindings) {
+	return platform == KeyPlatform.Apple ? appleBindings(bindings) : bindings;
+}
+
+export function defaultKeymap(without: string[] = [], platform: KeyPlatform = KeyPlatform.Other): Keymap {
+	const keymap = new Keymap(platform);
+	for (const [sequence, command] of bindingsOn(platform)) {
 		if (!without.includes(command)) { keymap.bind(sequence, command); }
 	}
 	return keymap;
@@ -330,4 +369,91 @@ test "ctrl+shift+m lists the project's diagnostics, and F8 keeps stepping those 
 	const m = defaultKeymap();
 	assert chord(m, press("M", true, true)) == "projectDiagnostics";
 	assert chord(m, press("F8", false, false)) == "nextDiagnostic" && chord(m, press("F8", false, true)) == "prevDiagnostic";
+}
+
+function onApple(sequence: string): string {
+	const m = defaultKeymap([], KeyPlatform.Apple);
+	let said = "";
+	for (const chord of sequence.split(" ")) {
+		const parts = chord.split("+");
+		const held = (name: string): boolean => parts.includes(name);
+		const pressed = { key: parts[parts.length - 1], ctrl: held("ctrl"), alt: held("alt"), shift: held("shift"), meta: held("meta") };
+		const r = m.feed(keyMeant(pressed, KeyPlatform.Apple));
+		said = r.outcome == Outcome.Run ? r.command : r.outcome.toString();
+	}
+	return said;
+}
+
+function saysOnApple(pairs: Array<[string, string]>): string {
+	const wrong: string[] = [];
+	for (const [sequence, command] of pairs) {
+		if (onApple(sequence) != command) { wrong.push(`${sequence}: ${onApple(sequence)}, not ${command}`); }
+	}
+	return wrong.join("; ");
+}
+
+test "on a Mac command copies, undoes, finds and saves, and control does not" {
+	assert saysOnApple([
+		["meta+c", "copy"], ["meta+x", "cut"], ["meta+v", "paste"], ["meta+a", "selectAll"], ["meta+s", "save"],
+		["meta+z", "undo"], ["meta+shift+z", "redo"], ["meta+f", "find"], ["meta+g", "findNext"], ["meta+shift+g", "findPrev"],
+		["ctrl+c", "Unbound"], ["ctrl+z", "Unbound"], ["ctrl+s", "Unbound"],
+	]) == "";
+}
+
+test "on a Mac the arrows and the delete keys go by word with option and to the row's and the text's ends with command" {
+	assert saysOnApple([
+		["alt+ArrowLeft", "wordLeft"], ["alt+shift+ArrowRight", "selectWordRight"],
+		["meta+ArrowLeft", "home"], ["meta+shift+ArrowRight", "selectEnd"],
+		["meta+ArrowUp", "docStart"], ["meta+shift+ArrowDown", "selectDocEnd"],
+		["alt+Backspace", "deleteWordLeft"], ["alt+shift+Delete", "deleteWordRight"],
+		["meta+Backspace", "deleteToRowStart"], ["meta+shift+Delete", "deleteToRowEnd"],
+		["shift+Delete", "delete"], ["shift+Backspace", "backspace"], ["alt+ArrowUp", "moveLineUp"],
+	]) == "";
+}
+
+test "on a Mac the text system's control chords are the caret keys, and control with another modifier is not" {
+	assert saysOnApple([
+		["ctrl+a", "home"], ["ctrl+e", "end"], ["ctrl+b", "left"], ["ctrl+f", "right"], ["ctrl+p", "up"], ["ctrl+n", "down"],
+		["ctrl+h", "backspace"], ["ctrl+d", "delete"], ["ctrl+shift+a", "Unbound"], ["ctrl+alt+f", "Unbound"],
+	]) == "";
+	assert chordOf(keyMeant(press("a", true, false), KeyPlatform.Other)) == "ctrl+a";
+}
+
+test "on a Mac every other chord of control is one of command" {
+	assert saysOnApple([
+		["meta+d", "selectNextOccurrence"], ["meta+/", "toggleComments"], ["meta+]", "indent"], ["meta+p", "quickOpen"],
+		["meta+shift+p", "palette"], ["meta+shift+f", "projectSearch"], ["meta+t", "projectSymbols"], ["meta+w", "closeTab"],
+		["meta+k", "Pending"], ["meta+k meta+d", "skipToNextOccurrence"], ["meta+k meta+0", "foldAll"],
+		["meta+alt+ArrowUp", "addCursorAbove"], ["meta+Enter", "newlineBelow"],
+	]) == "";
+}
+
+test "on a Mac a command whose chord the system, the menu bar or option takes has one of its own" {
+	assert saysOnApple([
+		["ctrl+-", "goBack"], ["ctrl+shift+-", "goForward"], ["ctrl+g", "goToLine"], ["meta+alt+f", "replace"],
+		["ctrl+Tab", "switchTabs"], ["ctrl+Space", "showCompletions"], ["ctrl+m", "moveToEnclosingBracket"],
+		["ctrl+meta+shift+ArrowLeft", "shrinkSelection"], ["ctrl+3", "activateTab3"], ["meta+shift+[", "previousTab"],
+		["meta+alt+[", "fold"], ["meta+shift+i", "format"], ["meta+alt+z", "toggleWrap"],
+	]) == "";
+}
+
+test "on a Mac each command keeps a key, no chord names two, and none is one the system or option takes" {
+	const apple = new Set<string>(defaultKeymap([], KeyPlatform.Apple).commands());
+	assert defaultKeymap().commands().filter((c: string): boolean => !apple.has(c)).join(",") == "";
+	const taken = ["meta+h", "meta+m", "meta+q", "meta+Tab", "meta+shift+Tab", "meta+Space", "meta+alt+w"];
+	const seen: string[] = [];
+	const wrong: string[] = [];
+	for (const [sequence, command] of bindingsOn(KeyPlatform.Apple)) {
+		const typesText = sequence.startsWith("alt+") && sequence.split("+")[sequence.split("+").length - 1].length == 1;
+		if (seen.includes(sequence) || taken.includes(sequence) || typesText) { wrong.push(sequence); }
+		seen.push(sequence);
+	}
+	assert wrong.join(",") == "";
+}
+
+test "a label is the key as it is bound, and on a Mac as its menus write it" {
+	const other = defaultKeymap().labels();
+	assert other.get("save") == "ctrl+s" && other.get("skipToNextOccurrence") == "ctrl+k ctrl+d";
+	const apple = defaultKeymap([], KeyPlatform.Apple).labels();
+	assert apple.get("save") == "⌘S" && apple.get("skipToNextOccurrence") == "⌘K ⌘D" && apple.get("redo") == "⇧⌘Z";
 }

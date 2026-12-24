@@ -31,7 +31,7 @@ export function commands(): CommandTable {
 }
 
 when (testBuild) {
-	import { completionKeymap, defaultKeymap, signatureKeymap } from "../input/keymap";
+	import { KeyPlatform, completionKeymap, defaultKeymap, signatureKeymap } from "../input/keymap";
 	import { editorAt } from "../model/testing";
 	import { Expander } from "../model/navigation/expand";
 	import { Ancestor, SyntaxNode } from "../model/navigation/syntaxTree";
@@ -40,7 +40,8 @@ when (testBuild) {
 	test "every binding names a command" {
 		const table = commands();
 		const missing: string[] = [];
-		for (const name of [...defaultKeymap().commands(), ...completionKeymap().commands(), ...signatureKeymap(true).commands()]) {
+		const apple = defaultKeymap([], KeyPlatform.Apple).commands();
+		for (const name of [...defaultKeymap().commands(), ...apple, ...completionKeymap().commands(), ...signatureKeymap(true).commands()]) {
 			if (!table.has(name)) { missing.push(name); }
 		}
 		assert missing.length == 0;
