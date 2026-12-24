@@ -1,7 +1,9 @@
 import { Accessor } from "../../../../../../neon/src/core/signal";
 import { createMemo } from "../../../../../../neon/src/core/memo";
 import { createEffect } from "../../../../../../neon/src/core/effect";
+import { onCleanup } from "../../../../../../neon/src/core/cleanup";
 import { Cleanup } from "../../../../../../neon/src/core/types";
+import { Bias } from "../../../../model/core/document";
 import { Editor } from "../../../../model/core/editor";
 import { primaryRange } from "../../../../model/core/selection";
 import { Inlay, InlayHints } from "../../../../model/assist/inlays";
@@ -46,7 +48,9 @@ function sameView(a: Viewport, b: Viewport): boolean {
 
 export function createViewport(editor: Editor, folds: Folds, hints: InlayHints, hintsSeen: Accessor<int32>, ticks: EditorTicks): ViewportState {
 	const doc = editor.doc;
-	const pos = createHeld<Viewport>(TOP, sameView);
+	let top = doc.anchor(0, Bias.Left);
+	onCleanup((): void => { doc.release(top); });
+	const pos = createHeld<Viewport>(TOP, (a: Viewport, b: Viewport): boolean => false);
 	const size = createHeld<Fit>({ columns: 0, rows: 0 }, (a: Fit, b: Fit): boolean => a.columns == b.columns && a.rows == b.rows);
 	const wrap = createHeld<boolean>(false);
 	let centerOnSize = -1;
@@ -67,8 +71,13 @@ export function createViewport(editor: Editor, folds: Folds, hints: InlayHints, 
 		return [first, doc.lineOf(doc.shownEnd(fs, first))];
 	};
 	const normal = (v: Viewport): Viewport => v.resized(size.now().rows, cols(), doc.lineCount(), rowsIn, spanOf);
-	const now = (): Viewport => normal(pos.now());
-	const set = (next: Viewport): void => { pos.set(normal(next)); };
+	const now = (): Viewport => normal({ ...pos.now(), line: doc.lineOf(doc.resolve(top)) });
+	const set = (next: Viewport): void => {
+		const v = normal(next);
+		doc.release(top);
+		top = doc.anchor(doc.lineStart(v.line), Bias.Left);
+		pos.set(v);
+	};
 	const frameOf = (v: Viewport, prev: Frame | null): Frame => {
 		const fs = shown();
 		const rows = size.now().rows > 0 ? framed(doc, v, wrapWidth(), lineHints, fs) : [];
@@ -170,6 +179,7 @@ when (testBuild) {
 	import { flush } from "../../../../../../neon/src/core/runtime";
 	import { Document } from "../../../../model/core/document";
 	import { single } from "../../../../model/core/selection";
+	import { reloaded } from "../../../../model/editing/reload";
 	import { inlayProvider, timers } from "../../../../lsp/providers";
 	import { createEditorTicks } from "./editorTicks";
 
@@ -220,5 +230,35 @@ when (testBuild) {
 		v.reveal();
 		flush();
 		assert v.view().line == 71 && v.frame().rows[9].line == 80;
+	}
+
+	test "the top row stays on its text through edits above it, whichever editor makes or undoes them, and a scroll goes on from there" {
+		const editor = new Editor(new Document(lines(100)));
+		const other = new Editor(editor.doc);
+		const v = viewportOf(editor);
+		v.resize({ columns: 40, rows: 10 });
+		v.scroll(30);
+		flush();
+		const top = (): string => {
+			flush();
+			return `${v.view().line} ${editor.doc.line(v.frame().rows[0].line)}`;
+		};
+		assert top() == "30 line 30";
+		other.replaceSelections("new\nnew\n");
+		assert v.now().line == 32 && top() == "32 line 30";
+		v.scroll(-2);
+		assert top() == "30 line 28";
+		assert editor.undo() && top() == "28 line 28";
+		editor.select(single(0));
+		editor.replaceSelections("new\n");
+		assert top() == "29 line 28";
+		editor.select(single(editor.doc.lineEnd(29)));
+		editor.replaceSelections("\nbelow");
+		assert top() == "29 line 28";
+		editor.select(single(editor.doc.lineStart(29)));
+		editor.replaceSelections("at its start\n");
+		assert top() == "29 at its start";
+		reloaded(other, "short\n");
+		assert top() == "0 short";
 	}
 }
