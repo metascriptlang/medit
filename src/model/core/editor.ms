@@ -110,7 +110,9 @@ export class Editor {
 	}
 
 	private changed(): void {
-		for (const w of this.watchers.values()) { w(); }
+		for (const [id, watcher] of [...this.watchers]) {
+			if (this.watchers.has(id)) { watcher(); }
+		}
 	}
 
 	select(next: Selections): void {
@@ -592,6 +594,28 @@ test "a text watcher that edits or lets go inside the call leaves one undo step 
 	assert e.undo() && e.doc.text() == "abc!";
 	assert e.undo() && e.doc.text() == "abc";
 	assert e.undo() && e.doc.text() == "ab" && !e.canUndo();
+}
+
+test "a watcher may add and drop watchers of its own editor, itself included: one dropped before its turn is not called, one added hears the next edit" {
+	const e = editorWith("", [0]);
+	let heard: string[] = [];
+	const hears = (name: string): () => void => (): void => { heard.push(name); };
+	let dropFirst = (): void => {};
+	let dropSecond = (): void => {};
+	dropFirst = e.watch((): void => {
+		heard.push("first");
+		dropFirst();
+		dropSecond();
+		const _added = e.watch(hears("added"));
+		const _addedText = e.watchText(hears("added text"));
+	});
+	dropSecond = e.watch(hears("second"));
+	const _kept = e.watch(hears("kept"));
+	e.replaceSelections("a");
+	assert heard.join(",") == "first,kept";
+	heard = [];
+	e.replaceSelections("b");
+	assert heard.join(",") == "kept,added,added text";
 }
 
 test "edits at several places shift by what came before" {

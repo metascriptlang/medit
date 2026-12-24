@@ -29,7 +29,7 @@ export class Connection {
 			const problems = problemsOf(params);
 			this.published = this.published.filter((f: FileProblems): boolean => !sameFile(f.uri, uri));
 			if (problems.length > 0) { this.published.push({ uri, problems }); }
-			for (const s of this.sessions) {
+			for (const s of [...this.sessions]) {
 				if (sameFile(uri, s.uri) && s.diagnosed(params)) { s.changed(); }
 			}
 			this.notify();
@@ -69,12 +69,14 @@ export class Connection {
 	}
 
 	private notify(): void {
-		for (const w of this.watchers) { w(); }
+		for (const watcher of [...this.watchers]) { watcher(); }
 	}
 
 	private changed(): void {
 		this.notify();
-		for (const s of this.sessions) { s.changed(); }
+		for (const s of [...this.sessions]) {
+			if (this.sessions.includes(s)) { s.changed(); }
+		}
 	}
 
 	watch(handler: () => void): void { this.watchers.push(handler); }
@@ -222,6 +224,47 @@ when (testBuild) {
 		assert b.hover(0, (text: string, s: TextRange | null): void => {}) == -1;
 		b.close();
 		assert pipe.count("textDocument/didClose") == 1;
+	}
+
+	test "a watcher may open and close files of its connection and add watchers to it, and those opened or added hear the next change" {
+		const pipe = new Pipe();
+		const connection = new Connection(pipe.link(), "msc lsp", null, null);
+		let heard: string[] = [];
+		const hears = (name: string): () => void => (): void => { heard.push(name); };
+		const a = connection.open(new Document("a\n"), "file:///a.ms", "metascript");
+		const b = connection.open(new Document("b\n"), "file:///b.ms", "metascript");
+		const c = connection.open(new Document("c\n"), "file:///c.ms", "metascript");
+		let opened = 0;
+		const opens = (): void => {
+			opened += 1;
+			const _new = connection.open(new Document("new\n"), `file:///new${opened}.ms`, "metascript").watch(hears(`new${opened}`));
+		};
+		let first = true;
+		connection.watch((): void => {
+			heard.push("connection");
+			if (first) { connection.watch(hears("added")); }
+			first = false;
+		});
+		const _a = a.watch((): void => {
+			heard.push("a");
+			a.close();
+			b.close();
+			opens();
+		});
+		const _b = b.watch(hears("b"));
+		const _c = c.watch((): void => {
+			heard.push("c");
+			opens();
+		});
+		pipe.deliver(INITIALIZED);
+		assert heard.join(",") == "connection,a,c";
+		heard = [];
+		pipe.deliver(diagnose("file:///c.ms", "in c"));
+		assert heard.join(",") == "c,connection,added";
+		heard = [];
+		pipe.over = true;
+		pipe.ready();
+		assert heard.join(",") == "connection,added,c,new1,new2,new3";
 	}
 
 	test "diagnostics of a file that is not open are kept, and opening it shows them" {

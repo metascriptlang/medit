@@ -67,7 +67,9 @@ export class Session {
 	}
 
 	changed(): void {
-		for (const w of this.watchers.values()) { w(); }
+		for (const [id, watcher] of [...this.watchers]) {
+			if (this.watchers.has(id)) { watcher(); }
+		}
 	}
 
 	watch(handler: () => void): () => void {
@@ -315,6 +317,28 @@ when (testBuild) {
 		stop();
 		s.changed();
 		assert heard == 1;
+	}
+
+	test "a watcher may add and drop watchers of its session: one dropped before its turn is not called, one added hears the next change" {
+		const [server, wire] = initialized("{\"textDocumentSync\":2}");
+		const s = sessionOn(server, "a");
+		let heard: string[] = [];
+		const hears = (name: string): () => void => (): void => { heard.push(name); };
+		let dropFirst = (): void => {};
+		let dropSecond = (): void => {};
+		dropFirst = s.watch((): void => {
+			heard.push("first");
+			dropFirst();
+			dropSecond();
+			const _added = s.watch(hears("added"));
+		});
+		dropSecond = s.watch(hears("second"));
+		const _kept = s.watch(hears("kept"));
+		s.changed();
+		assert heard.join(",") == "first,kept";
+		heard = [];
+		s.changed();
+		assert heard.join(",") == "kept,added";
 	}
 
 	test "signature triggers include the retrigger characters, and a closed session asks nothing" {
