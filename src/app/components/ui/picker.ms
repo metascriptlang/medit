@@ -7,6 +7,7 @@ import { Show } from "../../../../../neon/src/macros/ui/flow";
 import { TextInputHandle, View } from "../../../../../neon/src/components/primitives";
 import { MenuMove } from "../../../model/lists/menu";
 import { ListKey, listKeyOf, moveOf } from "../../../input/listKeys";
+import { keyPress, useKeys } from "../../keys";
 import { GAP, useLook } from "../../theme";
 import { Field } from "./field";
 import { focusWhenShown } from "./focus";
@@ -40,6 +41,7 @@ export function Picker(props: {
 }): NeonNode {
 	const grid = useGrid();
 	const look = useLook();
+	const keys = useKeys();
 	const [query, setQuery] = createSignal<string>("");
 	createEffect<boolean>(
 		(prev: boolean | null): boolean => props.shown(),
@@ -51,7 +53,7 @@ export function Picker(props: {
 	const capacity = (): int32 => grid().rowHeight <= 0 ? 0 : Math.round(props.box().height / grid().rowHeight) as int32;
 	const columns = (): int32 => grid().cellWidth <= 0 ? 0 : Math.round((props.box().width - 2 * look.padding) / grid().cellWidth) as int32;
 	const key = (e: NeonEvent): void => {
-		const k = listKeyOf(e.key);
+		const k = listKeyOf(keyPress(e, keys).key);
 		if (k === null) { return; }
 		e.stopPropagation();
 		match (k as ListKey) {
@@ -91,7 +93,9 @@ when (testBuild) {
 	import { flush } from "../../../../../neon/src/core/runtime";
 	import { neonEvent } from "../../../../../neon/src/render/event";
 	import { Host, HostNode, MockNode, fireEventWith, mockHost } from "../../../../../neon/src/render/host";
-	import { mountedOn, textsIn } from "./testing";
+	import { KeyPlatform } from "../../../input/keymap";
+	import { KeysContext } from "../../keys";
+	import { mounted, mountedOn, textsIn } from "./testing";
 
 	function keyDown(key: string): NeonEvent {
 		return { ...neonEvent("keydown"), key };
@@ -152,5 +156,26 @@ when (testBuild) {
 		setShown(true);
 		flush();
 		assert focused == 2 && texts.length == 1 && valueOf(root.children[0].children[0]) == "";
+	}
+
+	test "on a Mac control+n and control+p step through a picker's rows as the arrows do" {
+		const moves: MenuMove[] = [];
+		const root = mounted(<KeysContext value={KeyPlatform.Apple}><Picker
+			placeholder="file"
+			shown={true}
+			box={pickerBox(8, 5, 3, 0, 400, 10, 20, 6)}
+			count={5}
+			selected={0}
+			row={(k: int32, columns: int32): Row => ({ spans: [{ text: `file ${k}` }] })}
+			onQuery={(text: string): void => {}}
+			onMove={(m: MenuMove): void => { moves.push(m); }}
+			onConfirm={(): void => {}}
+			onCancel={(): void => {}}
+		/></KeysContext>);
+		for (const k of ["n", "p", "x"]) {
+			const held: NeonEvent = { ...keyDown(k), ctrlKey: true };
+			fireEventWith(root.children[0].children[0], "onKeyDown", held);
+		}
+		assert moves.length == 2 && moves[0] == MenuMove.Next && moves[1] == MenuMove.Previous;
 	}
 }

@@ -19,3 +19,17 @@ export function useKeys(): KeyPlatform {
 export function keyPress(e: NeonEvent, keys: KeyPlatform): KeyPress {
 	return keyMeant({ key: e.key, ctrl: e.ctrlKey, alt: e.altKey, shift: e.shiftKey, meta: e.metaKey }, keys);
 }
+
+// A field's own chords: with alt, and on a Mac control too, because option alone types a character.
+export function withAlt(e: NeonEvent, keys: KeyPlatform): boolean {
+	return e.altKey && (keys == KeyPlatform.Other || e.ctrlKey);
+}
+
+// The key a search field hears: on a Mac command+G steps through the matches as F3 does.
+export function searchKey(e: NeonEvent, keys: KeyPlatform): string {
+	return keys == KeyPlatform.Apple && e.metaKey && e.key == "g" ? "F3" : e.key;
+}
+
+export function withCommand(e: NeonEvent, keys: KeyPlatform): boolean {
+	return keys == KeyPlatform.Apple ? e.metaKey : e.ctrlKey;
+}

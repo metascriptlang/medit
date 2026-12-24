@@ -23,6 +23,7 @@ when (testBuild) {
 	import { KeyPlatform } from "../input/keymap";
 	import { textsIn } from "./components/ui/testing";
 	import { KeysContext } from "./keys";
+	import { start } from "../model/core/selection";
 	import { Clip, DEFAULT_LOOK, Document, Editor, EmbeddedPane, Look, Severity, Syntax, Tone, OnDisk, editorFor, onDisk, reloaded, syntaxFor, textToSave } from "./index";
 
 	const NO_CLIP: Clip = { write: (text: string): void => {}, read: (done: (text: string) => void): void => {} };
@@ -217,6 +218,29 @@ when (testBuild) {
 		assert w.heard.join(",") == theirs.join(",") && editor.doc.version() == 0;
 		w.press("alt+Ω", "Ω");
 		assert editor.doc.text() == "Ωab\n" && w.heard.length == theirs.length;
+	}
+
+	test "on a Mac command+s saves, command+g steps through the matches and option+command+return replaces them all" {
+		const editor = editorFor("a.txt", "a A a\n");
+		const saved: string[] = [];
+		const w = onMac(<EmbeddedPane editor={editor} path="a.txt" clip={NO_CLIP} save={(text: string): string | null => {
+			saved.push(text);
+			return null;
+		}} />);
+		w.press("meta+s");
+		assert saved.join("|") == "a A a\n";
+		w.press("alt+meta+f");
+		w.search("a");
+		const at = (): int32 => editor.selections.ranges[0].start();
+		w.press("ctrl+alt+c");
+		w.press("meta+g");
+		assert at() == 4;
+		w.press("shift+meta+g");
+		assert at() == 0;
+		w.focus(nodesIn(w.pane(0), (n: MockNode): boolean => hears(n, "onChangeText"))[1]);
+		w.search("b");
+		w.press("alt+meta+Enter");
+		assert editor.doc.text() == "b A b\n" && w.heard.length == 0;
 	}
 
 	test "on a Mac the palette writes a command's key as the menus do" {

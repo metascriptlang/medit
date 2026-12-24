@@ -6,6 +6,7 @@ import { NeonEvent, stopPropagation } from "../../../../../../neon/src/render/ev
 import { Show } from "../../../../../../neon/src/macros/ui/flow";
 import { Text, TextInputHandle, View } from "../../../../../../neon/src/components/primitives";
 import { TextSpan } from "../../../../../../neon/src/render/hostTypes";
+import { searchKey, useKeys, withAlt, withCommand } from "../../../keys";
 import { Look, useLook } from "../../../theme";
 import { Field } from "../../ui/field";
 import { toggleSpan } from "../../content/rowSpans";
@@ -35,12 +36,13 @@ export function FindBar(props: {
 }): NeonNode {
 	const finder = props.finder;
 	const look = useLook();
+	const keys = useKeys();
 	const close = (): void => {
 		finder.close();
 		props.closed();
 	};
 	const findKey = (e: NeonEvent): void => {
-		match (e.key) {
+		match (searchKey(e, keys)) {
 			"Escape" => { close(); }
 			"Enter" when e.altKey => {
 				finder.selectAll();
@@ -51,11 +53,11 @@ export function FindBar(props: {
 				finder.again(e.shiftKey);
 				props.moved();
 			}
-			"c" when e.altKey => {
+			"c" when withAlt(e, keys) => {
 				finder.toggleCase();
 				props.moved();
 			}
-			"w" when e.altKey => {
+			"w" when withAlt(e, keys) => {
 				finder.toggleWord();
 				props.moved();
 			}
@@ -67,7 +69,7 @@ export function FindBar(props: {
 		match (e.key) {
 			"Escape" => { close(); }
 			"Enter" => {
-				if (e.ctrlKey && e.altKey) { finder.replaceEvery(); }
+				if (withCommand(e, keys) && e.altKey) { finder.replaceEvery(); }
 				else { finder.replace(); }
 				props.moved();
 			}

@@ -7,6 +7,7 @@ import { Query } from "../../../../model/navigation/find";
 import { Hit, ProjectResults } from "../../../../model/workspace/projectSearch";
 import { ListKey, listKeyOf, moveOf } from "../../../../input/listKeys";
 import { MenuMove } from "../../../../model/lists/menu";
+import { keyPress, searchKey, useKeys, withAlt } from "../../../keys";
 import { FOREGROUND, GAP, MATCH, MUTED, useLook } from "../../../theme";
 import { Field } from "../../ui/field";
 import { focusWhenShown } from "../../ui/focus";
@@ -46,6 +47,7 @@ export function SearchPanel(props: {
 }): NeonNode {
 	const s = props.service;
 	const look = useLook();
+	const keys = useKeys();
 	const [query, setQuery] = createSignal<string>("");
 	const [caseSensitive, setCaseSensitive] = createSignal<boolean>(false);
 	const [wholeWord, setWholeWord] = createSignal<boolean>(false);
@@ -76,22 +78,22 @@ export function SearchPanel(props: {
 	}));
 
 	const key = (e: NeonEvent): void => {
-		match (e.key) {
+		match (searchKey(e, keys)) {
 			"F3" => {
 				const _stepped = s.step(!e.shiftKey);
 				return;
 			}
-			"c" when e.altKey => {
+			"c" when withAlt(e, keys) => {
 				flipCase();
 				return;
 			}
-			"w" when e.altKey => {
+			"w" when withAlt(e, keys) => {
 				flipWord();
 				return;
 			}
 			_ => {}
 		}
-		const k = listKeyOf(e.key);
+		const k = listKeyOf(keyPress(e, keys).key);
 		if (k === null) { return; }
 		match (k as ListKey) {
 			ListKey.Cancel => { props.onClose(); }

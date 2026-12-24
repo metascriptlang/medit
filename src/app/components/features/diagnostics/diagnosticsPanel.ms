@@ -8,6 +8,7 @@ import { MenuMove } from "../../../../model/lists/menu";
 import { Groups } from "../../../../model/lists/groupedRows";
 import { FileProblems, ProblemList, firstLine, problemList } from "../../../../model/assist/problems";
 import { ListKey, listKeyOf, moveOf } from "../../../../input/listKeys";
+import { keyPress, useKeys } from "../../../keys";
 import { FOREGROUND, GAP, MUTED, severityColor, useLook } from "../../../theme";
 import { GroupList } from "../../ui/groupList";
 import { Panel } from "../../ui/panel";
@@ -45,6 +46,7 @@ export function DiagnosticsPanel(props: {
 	onClose: () => void;
 }): NeonNode {
 	const look = useLook();
+	const keys = useKeys();
 	const list = createMemo<ProblemList>((): ProblemList => props.open() ? problemList(props.files(), props.shown) : NO_PROBLEMS);
 	const [picked, setPicked] = createSignal<int32>(-1);
 	const selected = createMemo<int32>((): int32 => {
@@ -57,7 +59,7 @@ export function DiagnosticsPanel(props: {
 		props.onOpen(g.keyOf(k), g.item(k));
 	};
 	const key = (e: NeonEvent): void => {
-		const k = listKeyOf(e.key);
+		const k = listKeyOf(keyPress(e, keys).key);
 		if (k === null) { return; }
 		match (k as ListKey) {
 			ListKey.Cancel => { props.onClose(); }
