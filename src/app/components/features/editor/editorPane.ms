@@ -1,5 +1,5 @@
 import { NeonNode } from "../../../../../../neon/src/render/node";
-import { Accessor, createSignal, untrack } from "../../../../../../neon/src/core/signal";
+import { Accessor, accessor, createSignal, untrack } from "../../../../../../neon/src/core/signal";
 import { createMemo } from "../../../../../../neon/src/core/memo";
 import { createEffect } from "../../../../../../neon/src/core/effect";
 import { onCleanup } from "../../../../../../neon/src/core/cleanup";
@@ -11,7 +11,7 @@ import { Edit } from "../../../../model/core/document";
 import { primaryRange, span } from "../../../../model/core/selection";
 import { acceptLater } from "../../../../model/core/lateEdits";
 import { Place } from "../../../../model/assist/references";
-import { Workspace } from "../../../../model/workspace/workspace";
+import { Workspace, noWorkspace } from "../../../../model/workspace/workspace";
 import { Expander } from "../../../../model/navigation/expand";
 import { Folds } from "../../../../model/navigation/folds";
 import { Clip } from "../../../../commands/index";
@@ -52,24 +52,43 @@ function extensionOf(path: string): string {
 	return path.lastIndexOf(".") < 0 ? "" : path.slice(path.lastIndexOf(".") + 1);
 }
 
-// One open file: its text with the popups over it, the find and go-to bars, and its status line.
-export function EditorPane(props: {
+function given<T>(read: Accessor<T> | null, otherwise: T): Accessor<T> {
+	return read === null ? accessor((): T => otherwise) : read as Accessor<T>;
+}
+
+function thrown(message: string): void {
+	throw new Error(message);
+}
+
+// The editor, its file's path and a clipboard; what the pane's window lacks is left out. `save`
+// answers null once the text is stored, else why it is not; `focusAsked` asks for the focus each
+// time it changes, and `reveal` shows the line of an offset.
+export interface EditorPaneProps {
 	editor: Editor;
 	path: Accessor<string>;
-	syntax: Syntax | null;
 	clip: Clip;
-	save: (text: string) => string | null;
-	fail: (message: string) => void;
-	session: Session | null;
-	serverNote: Accessor<string>;
-	workspace: Workspace;
-	active: Accessor<boolean>;
-	focusAsked: Accessor<int32>;
-	reveal: Accessor<int32>;
-	onRevealed: () => void;
-	told: Accessor<string>;
-}): NeonNode {
-	const { editor, syntax, session, workspace } = props;
+	syntax?: Syntax | null;
+	save?: ((text: string) => string | null) | null;
+	fail?: ((message: string) => void) | null;
+	session?: Session | null;
+	serverNote?: Accessor<string> | null;
+	workspace?: Workspace | null;
+	active?: Accessor<boolean> | null;
+	focusAsked?: Accessor<int32> | null;
+	reveal?: Accessor<int32> | null;
+	onRevealed?: (() => void) | null;
+	told?: Accessor<string> | null;
+}
+
+// One open file: its text with the popups over it, the find and go-to bars, and its status line.
+export function EditorPane(props: EditorPaneProps): NeonNode {
+	const { editor, syntax, session } = props;
+	const workspace = props.workspace === null ? noWorkspace() : props.workspace as Workspace;
+	const active = given(props.active, true);
+	const serverNote = given(props.serverNote, "");
+	const asked = given(props.focusAsked, 0 as int32);
+	const reveal = given(props.reveal, -1 as int32);
+	const told = given(props.told, "");
 	const doc = editor.doc;
 	const ancestors = syntax === null ? null : (syntax as Syntax).ancestors(doc);
 	const folds = new Folds(ancestors);
@@ -77,7 +96,7 @@ export function EditorPane(props: {
 	const notes = createNotes();
 	const highlight = fenceHighlighter();
 	const [refocused, refocus] = createVersion();
-	const focusAsked = createMemo<int32>((): int32 => props.focusAsked() + refocused());
+	const focusAsked = createMemo<int32>((): int32 => asked() + refocused());
 	let jump = (from: int32, to: int32): void => {};
 	const assists = createAssists(
 		editor,
@@ -106,10 +125,10 @@ export function EditorPane(props: {
 		goTo,
 		finder,
 		session,
-		workspace,
+		workspace: props.workspace,
 		clip: props.clip,
 		save: props.save,
-		fail: props.fail,
+		fail: props.fail === null ? thrown : props.fail as (message: string) => void,
 	});
 	const completion = createCompletionPlace(completer, assists.completions, ticks.selections, surface, highlight);
 	const menuBox = createMemo<Box | null>((): Box | null => {
@@ -166,24 +185,24 @@ export function EditorPane(props: {
 		},
 	);
 	createEffect<string>(
-		(prev: string | null): string => props.told(),
+		(prev: string | null): string => told(),
 		(message: string, prev: string | null): Cleanup | null => {
-			if (prev !== null && props.active()) { notes.tell(message); }
+			if (prev !== null && active()) { notes.tell(message); }
 			return null;
 		},
 	);
 	createEffect<int32>(
-		(prev: int32 | null): int32 => props.reveal(),
+		(prev: int32 | null): int32 => reveal(),
 		(at: int32, prev: int32 | null): Cleanup | null => {
 			if (at < 0) { return null; }
-			props.onRevealed();
+			if (props.onRevealed !== null) { (props.onRevealed as () => void)(); }
 			history.jumped();
 			viewport.center(doc.lineOf(at));
 			return null;
 		},
 	);
 
-	return <Show when={props.active()}>
+	return <Show when={active()}>
 		<View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0 }}>
 			<TextArea
 				surface={surface}
@@ -235,7 +254,7 @@ export function EditorPane(props: {
 				notes={notes}
 				goTo={goTo}
 				session={session}
-				serverNote={props.serverNote()}
+				serverNote={serverNote()}
 				columns={viewport.columns()}
 			/>
 		</View>

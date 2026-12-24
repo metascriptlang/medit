@@ -1,0 +1,302 @@
+export { EmbeddedPane, EmbeddedPaneProps } from "./components/features/editor/embeddedPane";
+export { DEFAULT_LOOK, Look } from "./theme";
+export { Clip } from "../commands/index";
+export { Document } from "../model/core/document";
+export { Editor } from "../model/core/editor";
+export { editorFor } from "../model/editing/fileEditor";
+export { Severity } from "../model/assist/diagnostics";
+export { Workspace } from "../model/workspace/workspace";
+export { Syntax, syntaxFor } from "../syntax/syntax";
+export { Tone } from "../view/tone";
+
+when (testBuild) {
+	import { readFile } from "std/fs";
+	import { dirname, join, normalize } from "std/fs/path";
+	import { Host, HostNode, MockNode, NeonNode, fireEvent, fireEventWith, mockHost, mockNode, render } from "../../../neon/src/render/host";
+	import { flush } from "../../../neon/src/core/runtime";
+	import { NeonEvent, neonEvent } from "../../../neon/src/render/event";
+	import { Style } from "../../../neon/src/render/style";
+	import { View } from "../../../neon/src/components/primitives";
+	import { textsIn } from "./components/ui/testing";
+	import { Clip, DEFAULT_LOOK, Document, Editor, EmbeddedPane, Look, Severity, Syntax, Tone, editorFor, syntaxFor } from "./index";
+
+	const NO_CLIP: Clip = { write: (text: string): void => {}, read: (done: (text: string) => void): void => {} };
+
+	// A window whose one focused node hears each key first, then the nodes above it until one stops
+	// it, as Neon's Void host sends them; what reaches the embedder's own view is in `heard`.
+	class EmbedderWindow {
+		readonly root: MockNode = mockNode("root");
+		readonly heard: string[] = [];
+		focused: MockNode | null = null;
+
+		constructor(panes: NeonNode) {
+			const host: Host = {
+				...mockHost(),
+				focus: (node: HostNode, on: boolean): void => { this.focus(node as unknown as MockNode); },
+			};
+			render(<View onKeyDown={(e: NeonEvent): void => { this.heard.push(chordOf(e)); }}>{panes}</View>, host, this.root as unknown as HostNode);
+			flush();
+			this.layOut(this.root);
+			flush();
+			this.layOut(this.root);
+			flush();
+		}
+
+		private layOut(n: MockNode): void {
+			const size: NeonEvent = { ...neonEvent("layout"), width: 700, height: 350 };
+			fireEventWith(n, "onLayout", size);
+			for (const c of n.children) { this.layOut(c); }
+		}
+
+		focus(next: MockNode): void {
+			if (next === this.focused) { return; }
+			if (this.focused !== null) { fireEvent(this.focused as MockNode, "onBlur"); }
+			this.focused = next;
+			fireEvent(next, "onFocus");
+			flush();
+		}
+
+		press(chord: string, text: string = ""): void {
+			const parts = chord.split("+");
+			const e: NeonEvent = {
+				...neonEvent("keydown"), key: parts[parts.length - 1], text,
+				ctrlKey: parts.includes("ctrl"), altKey: parts.includes("alt"), shiftKey: parts.includes("shift"), metaKey: parts.includes("meta"),
+			};
+			let at = this.focused;
+			while (at !== null && !e.propagationStopped) {
+				fireEventWith(at as MockNode, "onKeyDown", e);
+				at = (at as MockNode).parent;
+			}
+			flush();
+		}
+
+		type(text: string): void {
+			for (const c of text) { this.press(c, c); }
+		}
+
+		search(text: string): void {
+			fireEventWith(this.focused as MockNode, "onChangeText", { ...neonEvent("change"), value: text });
+			flush();
+		}
+
+		texts(pane: int32): string[] { return textsIn(this.pane(pane)); }
+
+		pane(index: int32): MockNode { return this.root.children[0].children[index]; }
+
+		area(pane: int32): MockNode { return nodesIn(this.pane(pane), (n: MockNode): boolean => hears(n, "onPreedit"))[0]; }
+	}
+
+	function chordOf(e: NeonEvent): string {
+		return (e.ctrlKey ? "ctrl+" : "") + (e.altKey ? "alt+" : "") + (e.shiftKey ? "shift+" : "") + (e.metaKey ? "meta+" : "") + e.key;
+	}
+
+	function hears(n: MockNode, name: string): boolean {
+		for (const h of n.events) {
+			if (h.name == name) { return true; }
+		}
+		return false;
+	}
+
+	function nodesIn(n: MockNode, wanted: (n: MockNode) => boolean): MockNode[] {
+		const out: MockNode[] = wanted(n) ? [n] : [];
+		for (const c of n.children) {
+			for (const found of nodesIn(c, wanted)) { out.push(found); }
+		}
+		return out;
+	}
+
+	function styleOf(n: MockNode): Style { return n.style === null ? {} : n.style as Style; }
+
+	function inColour(n: MockNode, colour: string): MockNode[] {
+		return nodesIn(n, (c: MockNode): boolean => styleOf(c).color == colour || styleOf(c).backgroundColor == colour);
+	}
+
+	test "an embedder opens a text, types in it, hears each edit with its text and version, undoes it and has the text back" {
+		const editor = editorFor("a.ms", "ab\ncd\n");
+		const heard: string[] = [];
+		const stop = editor.watchText((): void => { heard.push(`${editor.doc.version()}:${editor.doc.slice(0, editor.doc.lineEnd(0))}`); });
+		const w = new EmbedderWindow(<EmbeddedPane editor={editor} path="a.ms" clip={NO_CLIP} />);
+		assert w.texts(0).includes("ab") && w.texts(0).includes("cd");
+		w.press("ArrowRight");
+		w.type("xy");
+		assert w.texts(0).includes("axyb") && heard.join(",") == "1:axb,2:axyb";
+		w.press("ctrl+z");
+		assert editor.doc.text() == "ab\ncd\n" && w.texts(0).includes("ab") && heard.length == 3;
+		editor.replaceSelections("!");
+		flush();
+		assert w.texts(0).includes("a!b") && heard.length == 4;
+		stop();
+		w.type("z");
+		assert editor.doc.text() == "a!zb\ncd\n" && heard.length == 4;
+	}
+
+	test "a pane with no workspace, server or save shows none of them and leaves their keys to the window" {
+		const editor = editorFor("a.txt", "ab\n");
+		const w = new EmbedderWindow(<EmbeddedPane editor={editor} path="a.txt" clip={NO_CLIP} />);
+		const status = (): string => { const all = w.texts(0); return all[all.length - 1]; };
+		assert status().trim().startsWith("a.txt ") && !status().includes("·");
+		const theirs = ["meta+p", "meta+t", "meta+w", "alt+meta+w", "meta+s", "ctrl+p", "ctrl+t", "ctrl+w", "ctrl+Tab", "alt+1", "ctrl+shift+F", "ctrl+s"];
+		for (const chord of theirs) { w.press(chord); }
+		assert w.heard.join(",") == theirs.join(",");
+		assert editor.doc.version() == 0;
+		w.type("x");
+		for (const chord of ["ctrl+k", "ctrl+c", "ctrl+z", "ctrl+f"]) { w.press(chord); }
+		assert w.heard.length == theirs.length;
+		w.press("Escape");
+		w.press("F1");
+		w.search("tab");
+		const listed = w.texts(0).filter((t: string): boolean => t.includes("tab"));
+		assert listed.length == 1 && listed[0].startsWith("tab ");
+		w.search("save");
+		assert !w.texts(0).some((t: string): boolean => t.startsWith("save "));
+	}
+
+	test "a save given to the pane takes the save key and gets the file's text" {
+		const editor = editorFor("a.txt", "ab  \r\n");
+		const saved: string[] = [];
+		const w = new EmbedderWindow(<EmbeddedPane editor={editor} path="a.txt" clip={NO_CLIP} save={(text: string): string | null => {
+			saved.push(text);
+			return null;
+		}} />);
+		w.press("ctrl+s");
+		assert saved.join("|") == "ab\r\n" && w.heard.length == 0 && !editor.isDirty();
+	}
+
+	const LIGHT: Look = {
+		background: "#0b0001",
+		foreground: "#0b0002",
+		muted: "#0b0003",
+		selection: "#0b0004",
+		match: "#0b0005",
+		bracket: "#0b0006",
+		readHighlight: "#0b0007",
+		writeHighlight: "#0b0008",
+		currentLine: "#0b0009",
+		currentNumber: "#0b000a",
+		caret: "#0b000b",
+		panel: "#0b000c",
+		field: "#0b000d",
+		tone: (tone: Tone): string => tone == Tone.Keyword ? "#0b000e" : "#0b000f",
+		severity: (severity: Severity): string => "#0b0010",
+		fontFamily: "Mono",
+		fontSize: 20,
+		lineHeight: 30,
+		padding: 2,
+	};
+
+	function coloursIn(n: MockNode): string[] {
+		const out: string[] = [];
+		for (const c of nodesIn(n, (m: MockNode): boolean => m.style !== null)) {
+			const style = styleOf(c);
+			for (const colour of [style.color, style.backgroundColor, style.borderColor, style.textDecorationColor]) {
+				if (colour !== null && !out.includes(colour as string)) { out.push(colour as string); }
+			}
+		}
+		return out;
+	}
+
+	function fontsIn(n: MockNode): string {
+		const out: string[] = [];
+		for (const c of nodesIn(n, (m: MockNode): boolean => styleOf(m).fontSize !== null)) {
+			const style = styleOf(c);
+			const font = `${style.fontSize} ${style.fontFamily === null ? "window" : style.fontFamily as string}`;
+			if (!out.includes(font)) { out.push(font); }
+		}
+		return out.sort().join(",");
+	}
+
+	function caretOf(w: EmbedderWindow, pane: int32, look: Look): Style {
+		return styleOf(nodesIn(w.pane(pane), (n: MockNode): boolean => styleOf(n).backgroundColor == look.caret)[0]);
+	}
+
+	function twoPanes(first: Editor, second: Editor): EmbedderWindow {
+		const syntax = syntaxFor("b.ms", second.doc);
+		return new EmbedderWindow(<>
+			<EmbeddedPane editor={first} path="a.txt" clip={NO_CLIP} />
+			<EmbeddedPane editor={second} path="b.ms" clip={NO_CLIP} syntax={syntax} look={LIGHT} />
+		</>);
+	}
+
+	test "two panes in one window each draw in their own look, on cells measured in their own font" {
+		const w = twoPanes(editorFor("a.txt", "f(a)\n"), editorFor("b.ms", "let b = (1);\n"));
+		for (const pane of [0, 1]) {
+			w.focus(w.area(pane));
+			w.press("ArrowRight");
+			w.press("shift+ArrowRight");
+			w.press("ctrl+h");
+			w.search("(");
+			w.focus(w.area(pane));
+			w.press("F1");
+		}
+		const theirs = coloursIn(w.pane(1));
+		assert theirs.length >= 10 && theirs.every((c: string): boolean => c.startsWith("#0b"));
+		assert coloursIn(w.pane(0)).every((c: string): boolean => !c.startsWith("#0b"));
+		assert fontsIn(w.pane(0)) == "12 window,14 window" && fontsIn(w.pane(1)) == "18 Mono,20 Mono";
+		const mine = caretOf(w, 0, DEFAULT_LOOK);
+		const other = caretOf(w, 1, LIGHT);
+		assert mine.left == (6 + 2) * 7 && mine.height == 18;
+		assert other.left == (6 + 9) * 10 && other.height == 30;
+		assert styleOf(w.pane(0)).padding == DEFAULT_LOOK.padding && styleOf(w.pane(1)).padding == 2;
+	}
+
+	test "only the pane that has the focus takes the keys and blinks its caret" {
+		const first = editorFor("a.txt", "a\n");
+		const second = editorFor("b.ms", "b\n");
+		const w = twoPanes(first, second);
+		w.type("2");
+		w.focus(w.area(0));
+		w.type("1");
+		w.press("ctrl+f");
+		w.press("Escape");
+		assert first.doc.text() == "1a\n" && second.doc.text() == "2b\n";
+		assert nodesIn(w.pane(1), (n: MockNode): boolean => hears(n, "onChangeText")).length == 0;
+		let blinked = false;
+		for (let i = 0; i < 100 && !blinked; i++) {
+			await new Promise<int32>((done: (n: int32) => void): void => { setTimeout((): void => { done(0); }, 50); });
+			flush();
+			blinked = caretOf(w, 0, DEFAULT_LOOK).opacity == 0;
+			assert caretOf(w, 1, LIGHT).opacity == 1;
+		}
+		assert blinked;
+	}
+
+	interface Reached {
+		files: string[];
+		fromTheme: string[];
+	}
+
+	// The modules of this repository an import of `path` brings in, less what only their tests
+	// import, and the names they take from the theme.
+	function follow(path: string, into: Reached): void {
+		if (into.files.includes(path)) { return; }
+		into.files.push(path);
+		if (path.startsWith("../")) { return; }
+		const read = readFile(`${path}.ms`);
+		if (!read.ok) { throw new Error(`cannot read ${path}.ms: the tests run from the repository's root`); }
+		const code = read.value.split("when (testBuild)")[0];
+		for (const line of code.split("\n")) {
+			const parts = line.split(" from \".");
+			if (parts.length < 2) { continue; }
+			const target = normalize(join(dirname(path), "." + parts[1].split("\"")[0])).replaceAll("\\", "/");
+			if (target == "src/app/theme") {
+				for (const name of parts[0].split("{")[1].split("}")[0].split(",")) { into.fromTheme.push(name.trim()); }
+			}
+			follow(target, into);
+		}
+	}
+
+	test "the index brings in no window, picker, disk or platform, and the pane takes no colour or size around its look" {
+		const reached: Reached = { files: [], fromTheme: [] };
+		follow("src/app/index", reached);
+		assert reached.files.includes("src/app/components/features/editor/textArea") && reached.files.includes("../neon/src/render/node");
+		const refused = [
+			"src/app/app", "src/app/platform", "src/app/diskHost", "src/app/files/", "src/app/lsp/", "src/app/services/", "src/model/workspace/disk",
+			"src/app/components/features/quickOpen/", "src/app/components/features/symbols/", "src/app/components/features/search/",
+			"src/app/components/features/tabs/", "../neon/src/platform/", "../ion/",
+		];
+		const found = reached.files.filter((f: string): boolean => refused.some((r: string): boolean => f.startsWith(r)));
+		assert found.join(",") == "";
+		const allowed = ["Look", "useLook", "LookContext", "DEFAULT_LOOK", "FADED_ALPHA", "GAP"];
+		assert reached.fromTheme.length > 20 && reached.fromTheme.filter((n: string): boolean => !allowed.includes(n)).join(",") == "";
+	}
+}
