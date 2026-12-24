@@ -7,6 +7,7 @@ import { References } from "../../../../model/assist/references";
 import { CodeActions } from "../../../../model/assist/actions";
 import { scrolledTop } from "../../../../view/cells";
 import { gutterWidth } from "../../../../view/frame";
+import { useLook } from "../../../theme";
 import { NO_BOX } from "../../ui/overlay";
 import { POPUP_BORDER, Placement, menuPlaced } from "../../ui/popup";
 import { PopupList } from "../../ui/popupList";
@@ -70,6 +71,7 @@ export function ListPopup(props: {
 	shown: Accessor<ListShown | null>;
 }): NeonNode {
 	const { doc, references, actions } = props;
+	const look = useLook();
 	const at = (): ListShown => props.shown() as ListShown;
 	return <PopupList
 		shown={props.shown() !== null}
@@ -81,7 +83,7 @@ export function ListPopup(props: {
 		top={props.shown() === null ? 0 : at().top}
 		row={(k: int32, columns: int32): Row => {
 			const s = at();
-			return s.actions ? actionRow(actions.actions()[k], columns) : referenceRow(doc, references.places()[k], s.where, columns);
+			return s.actions ? actionRow(look, actions.actions()[k], columns) : referenceRow(look, doc, references.places()[k], s.where, columns);
 		}}
 	/>;
 }

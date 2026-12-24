@@ -8,6 +8,7 @@ import { Folds, Toggle } from "../../../../model/navigation/folds";
 import { Mark, Piece, samePieces } from "../../../../view/wrap";
 import { Tone } from "../../../../view/tone";
 import { Frame, GutterCell, gutterCell, gutterWidth, textPieces } from "../../../../view/frame";
+import { useLook } from "../../../theme";
 import { useGrid } from "../../ui/grid";
 import { LineRow } from "../../content/lineRow";
 import { gutterRow, textRow } from "./paint";
@@ -29,6 +30,7 @@ export function TextRows(props: {
 	marks: Accessor<Mark[]>;
 }): NeonNode {
 	const doc = props.doc;
+	const look = useLook();
 	return <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0 }}>
 		{Repeat({
 			count: accessor((): number => props.frame().rows.length as number),
@@ -39,7 +41,7 @@ export function TextRows(props: {
 					const k = slotOf(f, index);
 					return k < 0 ? NO_PIECES : textPieces(doc, f, k, props.tones(), props.marks());
 				}, { equals: (a: Vec<Piece>, b: Vec<Piece>): boolean => samePieces(a, b) });
-				return <LineRow row={textRow(pieces())} />;
+				return <LineRow row={textRow(look, pieces())} />;
 			},
 		})}
 	</View>;
@@ -56,6 +58,7 @@ export function GutterRows(props: {
 }): NeonNode {
 	const { doc, folds } = props;
 	const grid = useGrid();
+	const look = useLook();
 	const toggleAt = (line: int32, offered: boolean): Toggle => folds.toggleAt(doc, line, offered);
 	return <View style={{ width: gutterWidth(doc.lineCount()) * grid().cellWidth }}>
 		{Repeat({
@@ -68,7 +71,7 @@ export function GutterRows(props: {
 					if (k < 0) { return { text: "", current: false }; }
 					return gutterCell(doc, f, k, props.current(), props.offered(), toggleAt);
 				}, { equals: (a: GutterCell, b: GutterCell): boolean => a.text == b.text && a.current == b.current });
-				return <LineRow row={gutterRow(cell().text, cell().current)} />;
+				return <LineRow row={gutterRow(look, cell().text, cell().current)} />;
 			},
 		})}
 	</View>;

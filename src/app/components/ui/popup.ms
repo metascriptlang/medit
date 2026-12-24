@@ -2,7 +2,7 @@ import { NeonNode } from "../../../../../neon/src/render/node";
 import { Accessor } from "../../../../../neon/src/core/signal";
 import { Show } from "../../../../../neon/src/macros/ui/flow";
 import { View } from "../../../../../neon/src/components/primitives";
-import { FIELD, PANEL } from "../../theme";
+import { useLook } from "../../theme";
 import { Box } from "./overlay";
 
 export const POPUP_BORDER: float64 = 1;
@@ -47,6 +47,7 @@ export function Popup(props: {
 	box: Accessor<Box>;
 	children: NeonNode;
 }): NeonNode {
+	const look = useLook();
 	return <Show when={props.shown()}>
 		<View
 			style={{
@@ -55,8 +56,8 @@ export function Popup(props: {
 				top: props.box().y,
 				width: props.box().width,
 				height: props.box().height,
-				backgroundColor: PANEL,
-				borderColor: FIELD,
+				backgroundColor: look.panel,
+				borderColor: look.field,
 				borderWidth: POPUP_BORDER,
 				overflow: "hidden",
 				pointerEvents: "none",
@@ -71,6 +72,7 @@ when (testBuild) {
 	import { flush } from "../../../../../neon/src/core/runtime";
 	import { Style } from "../../../../../neon/src/render/style";
 	import { Text } from "../../../../../neon/src/components/primitives";
+	import { PANEL } from "../../theme";
 	import { mounted, textsIn } from "./testing";
 
 	test "a popup goes below its row unless below is short and above is not, and stays in the area" {

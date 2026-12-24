@@ -3,6 +3,7 @@ import { createMemo } from "../../../../../../neon/src/core/memo";
 import { Selections, primaryRange } from "../../../../model/core/selection";
 import { SignatureHelp, SignatureHelper } from "../../../../model/assist/signatures";
 import { gutterWidth } from "../../../../view/frame";
+import { Look, useLook } from "../../../theme";
 import { CardAt } from "../hover/hoverCard";
 import { Anchor, Surface, anchorOf } from "../editor/surface";
 import { Box } from "../../ui/overlay";
@@ -21,7 +22,7 @@ const RIGHT_MARGIN: float64 = 8;
 // underlined, then that parameter's documentation and the signature's, each under a rule; a
 // count heads it while there are several signatures. It takes at most half the editor's width
 // and height, and no less than 20 columns and 4 rows.
-export function signatureCard(help: SignatureHelp, current: int32, language: string, columns: int32, rows: int32, highlight: Highlight): Card {
+export function signatureCard(look: Look, help: SignatureHelp, current: int32, language: string, columns: int32, rows: int32, highlight: Highlight): Card {
 	const s = help.signatures[current];
 	const parts: string[] = [];
 	const n = help.signatures.length as int32;
@@ -32,7 +33,7 @@ export function signatureCard(help: SignatureHelp, current: int32, language: str
 	if (s.documentation.trim().byteLength > 0) { parts.push(`---\n${s.documentation}`); }
 	const emphasis = p !== null && p.from >= 0 ? [p.from, p.to] : [];
 	const width = Math.max(MIN_COLUMNS, Math.min(MAX_COLUMNS, Math.floor(columns / 2) as int32));
-	const card = cardOf([], parts.join("\n"), width, highlight, emphasis);
+	const card = cardOf(look, [], parts.join("\n"), width, highlight, emphasis);
 	const height = Math.max(MIN_ROWS, Math.min(MAX_ROWS, Math.floor(rows / 2) as int32));
 	return { rows: card.rows.slice(0, height), columns: card.columns };
 }
@@ -83,6 +84,7 @@ export function createSignaturePlace(
 	highlight: Highlight,
 ): Accessor<CardAt | null> {
 	const doc = surface.doc;
+	const look = useLook();
 	return createMemo<CardAt | null>((): CardAt | null => {
 		seen();
 		const head = selections().primaryRange().head;
@@ -96,7 +98,7 @@ export function createSignaturePlace(
 		if (at === null) { return null; }
 		const a = at as Anchor;
 		const columns = f.view.cols + gutterWidth(doc.lineCount());
-		const card = signatureCard(help as SignatureHelp, signer.current, language, columns, f.view.rows, highlight);
+		const card = signatureCard(look, help as SignatureHelp, signer.current, language, columns, f.view.rows, highlight);
 		return { card, box: signaturePlaced(card, a.x, a.row * grid.rowHeight, grid.rowHeight, grid.cellWidth, area.width, area.height, m) };
 	});
 }
@@ -117,6 +119,7 @@ when (testBuild) {
 	import { Grid } from "../../ui/grid";
 	import { createVersion } from "../../ui/tracked";
 	import { Area } from "../editor/surface";
+	import { DEFAULT_LOOK } from "../../../theme";
 
 	const plain = (source: string, language: string): Tone[] | null => null;
 
@@ -129,12 +132,12 @@ when (testBuild) {
 			{ from: 2, to: 10, documentation: "" },
 			{ from: 12, to: 21, documentation: "the name" },
 		], 1, "Greets.");
-		const card = signatureCard({ signatures: [s], active: 0, raw: "" }, 0, "ms", 200, 40, plain);
+		const card = signatureCard(DEFAULT_LOOK, { signatures: [s], active: 0, raw: "" }, 0, "ms", 200, 40, plain);
 		const label = card.rows[0].spans;
 		assert label.length == 3 && label[1].text == "b: string" && label[1].style.textDecorationLine == "underline";
 		assert label[0].text == "f(a: int32, " && label[0].style.textDecorationLine === undefined;
 		assert card.rows[2].spans[0].text == "the name" && card.rows[4].spans[0].text == "Greets.";
-		const two = signatureCard({ signatures: [s, signature("f()", [], 0, "")], active: 0, raw: "" }, 1, "ms", 200, 40, plain);
+		const two = signatureCard(DEFAULT_LOOK, { signatures: [s, signature("f()", [], 0, "")], active: 0, raw: "" }, 1, "ms", 200, 40, plain);
 		assert two.rows[0].spans[0].text == "2/2" && two.rows[1].spans[0].text == "f()";
 	}
 

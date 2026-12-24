@@ -5,7 +5,7 @@ import { View } from "../../../../../../neon/src/components/primitives";
 import { Document } from "../../../../model/core/document";
 import { Session } from "../../../../lsp/session";
 import { caretPlace, filePart, serverPart, statusLine } from "../../../../view/status";
-import { CARET, MUTED, PANEL } from "../../../theme";
+import { useLook } from "../../../theme";
 import { useGrid } from "../../ui/grid";
 import { createTick } from "../../ui/tracked";
 import { LineRow, Row } from "../../content/lineRow";
@@ -29,6 +29,7 @@ export function StatusBar(props: {
 }): NeonNode {
 	const { doc, ticks, notes, goTo, session } = props;
 	const grid = useGrid();
+	const look = useLook();
 	const heard = createTick(session === null ? NO_SESSION : (changed: () => void): () => void => (session as Session).watch(changed));
 	const server = createMemo<string>((): string => {
 		heard();
@@ -45,9 +46,9 @@ export function StatusBar(props: {
 			: filePart(props.path(), ticks.dirty(), notes.loud(), notes.saved()) + server();
 		const right = `${caretPlace(doc, ticks.selections())} `;
 		const loud = help === null && notes.loud() !== null;
-		return { spans: [{ text: statusLine(left, right, props.columns()), style: { color: loud ? CARET : MUTED } }] };
+		return { spans: [{ text: statusLine(left, right, props.columns()), style: { color: loud ? look.caret : look.muted } }] };
 	});
-	return <View style={{ height: grid().rowHeight, backgroundColor: PANEL }}>
+	return <View style={{ height: grid().rowHeight, backgroundColor: look.panel }}>
 		<LineRow row={row()} />
 	</View>;
 }

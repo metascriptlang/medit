@@ -6,6 +6,7 @@ import { Diagnostic } from "../../../../model/assist/diagnostics";
 import { Session } from "../../../../lsp/session";
 import { Waits } from "../../../../lsp/providers";
 import { gutterWidth } from "../../../../view/frame";
+import { useLook } from "../../../theme";
 import { Highlight, cardOf } from "../../content/card";
 import { createHeld } from "../../ui/tracked";
 import { createWaits } from "../../ui/timers";
@@ -32,6 +33,7 @@ export interface Hover {
 
 export function createHover(session: Session | null, surface: Surface, highlight: Highlight, base: Waits | null = null): Hover {
 	const doc = surface.doc;
+	const look = useLook();
 	const waits = base === null ? createWaits() : createWaits(base as Waits);
 	const shown = createHeld<Hovered | null>(null);
 	let range: TextRange | null = null;
@@ -77,7 +79,7 @@ export function createHover(session: Session | null, surface: Surface, highlight
 			const area = surface.area();
 			if (h === null) { return null; }
 			const hovered = h as Hovered;
-			const card = cardOf(hovered.diagnostics, hovered.markdown, f.view.cols + gutterWidth(doc.lineCount()), highlight);
+			const card = cardOf(look, hovered.diagnostics, hovered.markdown, f.view.cols + gutterWidth(doc.lineCount()), highlight);
 			const at = anchorOf(doc, f, grid, hovered.anchor);
 			if (card.rows.length == 0 || at === null) { return null; }
 			const a = at as Anchor;

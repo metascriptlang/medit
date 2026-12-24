@@ -5,6 +5,7 @@ import { Selections, primaryRange } from "../../../../model/core/selection";
 import { Completer } from "../../../../model/assist/completer";
 import { Choice, Completion, queryAt } from "../../../../model/assist/completion";
 import { scrolledTop } from "../../../../view/cells";
+import { useLook } from "../../../theme";
 import { Box, NO_BOX } from "../../ui/overlay";
 import { Placement, menuPlaced } from "../../ui/popup";
 import { tracked } from "../../ui/tracked";
@@ -37,6 +38,7 @@ export function createCompletionPlace(
 	highlight: Highlight,
 ): CompletionPlace {
 	const doc = surface.doc;
+	const look = useLook();
 	const menu = createMemo<MenuShown | null>((prev: MenuShown | null): MenuShown | null => {
 		seen();
 		const head = selections().primaryRange().head;
@@ -67,7 +69,7 @@ export function createCompletionPlace(
 		const left = m.box.x - ASIDE_GAP;
 		const room = Math.floor(Math.max(right, left) / grid.cellWidth) as int32;
 		if (text.trim().byteLength == 0 || room < ASIDE_MIN_COLUMNS) { return null; }
-		const card = cardOf([], text, Math.min(room, ASIDE_MAX_COLUMNS), highlight);
+		const card = cardOf(look, [], text, Math.min(room, ASIDE_MAX_COLUMNS), highlight);
 		const [width, height] = cardSize(card, grid.rowHeight, grid.cellWidth);
 		const box: Box = {
 			x: right >= left ? m.box.x + m.box.width + ASIDE_GAP : m.box.x - ASIDE_GAP - width,

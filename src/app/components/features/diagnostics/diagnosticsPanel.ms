@@ -8,7 +8,7 @@ import { MenuMove } from "../../../../model/lists/menu";
 import { Groups } from "../../../../model/lists/groupedRows";
 import { FileProblems, ProblemList, firstLine, problemList } from "../../../../model/assist/problems";
 import { ListKey, listKeyOf, moveOf } from "../../../../input/listKeys";
-import { FOREGROUND, GAP, MUTED, severityColor } from "../../../theme";
+import { FOREGROUND, GAP, MUTED, severityColor, useLook } from "../../../theme";
 import { GroupList } from "../../ui/groupList";
 import { Panel } from "../../ui/panel";
 import { LineRow, Row } from "../../content/lineRow";
@@ -44,6 +44,7 @@ export function DiagnosticsPanel(props: {
 	onOpen: (uri: string, p: Problem) => void;
 	onClose: () => void;
 }): NeonNode {
+	const look = useLook();
 	const list = createMemo<ProblemList>((): ProblemList => props.open() ? problemList(props.files(), props.shown) : NO_PROBLEMS);
 	const [picked, setPicked] = createSignal<int32>(-1);
 	const selected = createMemo<int32>((): int32 => {
@@ -68,7 +69,7 @@ export function DiagnosticsPanel(props: {
 		groups: accessor((): Groups<Problem> => list().groups),
 		selected,
 		capacity: accessor((): int32 => DIAGNOSTICS_ROWS),
-		header: (uri: string, count: int32, columns: int32): Row => headerRow(props.shown(uri), count, columns),
+		header: (uri: string, count: int32, columns: int32): Row => headerRow(look, props.shown(uri), count, columns),
 		item: problemRow,
 		onPick: (k: int32): void => {
 			setPicked(k);

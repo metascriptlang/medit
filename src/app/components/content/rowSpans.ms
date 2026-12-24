@@ -3,7 +3,7 @@ import { TextSpan } from "../../../../../neon/src/render/hostTypes";
 import { Style } from "../../../../../neon/src/render/style";
 import { clusterCellsIn, nextClusterIn } from "../../../text/clusters";
 import { cellsOf, clipped } from "../../../view/cells";
-import { FOREGROUND, MUTED } from "../../theme";
+import { Look } from "../../theme";
 import { Row } from "./lineRow";
 
 export struct Part {
@@ -48,16 +48,17 @@ export function matchedSpans(text: string, positions: int32[], shift: int32, bas
 	return cells;
 }
 
-export function headerRow(label: string, count: int32, columns: int32): Row {
-	return fitted([{ text: label, style: { color: FOREGROUND } }, { text: `  ${count}`, style: { color: MUTED } }], columns);
+export function headerRow(look: Look, label: string, count: int32, columns: int32): Row {
+	return fitted([{ text: label, style: { color: look.foreground } }, { text: `  ${count}`, style: { color: look.muted } }], columns);
 }
 
-export function toggleSpan(label: string, on: boolean, flip: () => void): TextSpan {
-	return { text: label, style: { color: on ? FOREGROUND : MUTED }, onPress: (e: NeonEvent): void => { flip(); } };
+export function toggleSpan(look: Look, label: string, on: boolean, flip: () => void): TextSpan {
+	return { text: label, style: { color: on ? look.foreground : look.muted }, onPress: (e: NeonEvent): void => { flip(); } };
 }
 
 when (testBuild) {
 	import { neonEvent } from "../../../../../neon/src/render/event";
+	import { DEFAULT_LOOK, FOREGROUND, MUTED } from "../../theme";
 
 	function textOf(r: Row): string {
 		let out = "";
@@ -87,15 +88,15 @@ when (testBuild) {
 	}
 
 	test "a header names its group and counts it, muted, across the row" {
-		const r = headerRow("src/a.ms", 3, 14);
+		const r = headerRow(DEFAULT_LOOK, "src/a.ms", 3, 14);
 		assert textOf(r) == "src/a.ms  3   " && r.spans[1].style.color == MUTED;
 	}
 
 	test "a toggle shows on in the foreground and flips when pressed" {
 		let on = false;
-		const span = toggleSpan("Aa", on, (): void => { on = !on; });
+		const span = toggleSpan(DEFAULT_LOOK, "Aa", on, (): void => { on = !on; });
 		assert span.style.color == MUTED;
 		(span.onPress as (e: NeonEvent) => void)(neonEvent("press"));
-		assert on && toggleSpan("Aa", on, (): void => {}).style.color == FOREGROUND;
+		assert on && toggleSpan(DEFAULT_LOOK, "Aa", on, (): void => {}).style.color == FOREGROUND;
 	}
 }

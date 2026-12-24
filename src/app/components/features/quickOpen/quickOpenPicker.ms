@@ -66,7 +66,7 @@ export function switcherColumns(paths: string[]): int32 {
 export function listedBox(total: int32, width: float64, height: float64, g: Grid): Box {
 	const columns = quickOpenColumns(width, g.cellWidth, PADDING);
 	const rows = g.rowHeight <= 0 ? 1 : Math.max(1, Math.min(PICKER_ROWS, (Math.floor(height / g.rowHeight) as int32) - 4));
-	return pickerBox(columns, total, rows, g.rowHeight, width, g.cellWidth, g.rowHeight);
+	return pickerBox(columns, total, rows, g.rowHeight, width, g.cellWidth, g.rowHeight, PADDING);
 }
 
 // The project's files to pick from, the recent tabs first. `onPick` gets the chosen file's key and

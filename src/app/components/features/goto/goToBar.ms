@@ -12,22 +12,10 @@ import { Viewport } from "../../../../view/viewport";
 import { goToHelp } from "../../../../view/status";
 import { EditorTicks } from "../editor/editorTicks";
 import { ViewportState } from "../editor/viewportState";
-import { createStyles, styleOf } from "../../../../../../neon/src/macros/ui/style";
 import { Show } from "../../../../../../neon/src/macros/ui/flow";
 import { TextInputHandle, View } from "../../../../../../neon/src/components/primitives";
-import { PADDING, PANEL } from "../../../theme";
+import { useLook } from "../../../theme";
 import { Field } from "../../ui/field";
-
-const styles = createStyles({
-	panel: {
-		position: "absolute",
-		top: 0,
-		right: PADDING * 2,
-		width: 200,
-		padding: 6,
-		backgroundColor: PANEL,
-	},
-});
 
 // Going to a line: the editor centres each target typed, the status line says where it goes, and a
 // cancel puts the editor back where it was.
@@ -100,6 +88,7 @@ export function GoToBar(props: {
 	confirmed: () => void;
 	cancelled: () => void;
 }): NeonNode {
+	const look = useLook();
 	const key = (e: NeonEvent): void => {
 		match (e.key) {
 			"Escape" => { props.cancelled(); }
@@ -108,7 +97,15 @@ export function GoToBar(props: {
 		}
 	};
 	return <Show when={props.shown()}>
-		<View style={styles.panel}>
+		<View
+			style={{
+				position: "absolute",
+				top: 0,
+				right: look.padding * 2,
+				width: 200,
+				padding: 6,
+				backgroundColor: look.panel,
+			}}>
 			<Field
 				value={props.query()}
 				placeholder="line:character"

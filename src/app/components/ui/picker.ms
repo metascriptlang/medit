@@ -7,7 +7,7 @@ import { Show } from "../../../../../neon/src/macros/ui/flow";
 import { TextInputHandle, View } from "../../../../../neon/src/components/primitives";
 import { MenuMove } from "../../../model/lists/menu";
 import { ListKey, listKeyOf, moveOf } from "../../../input/listKeys";
-import { GAP, PADDING, PANEL } from "../../theme";
+import { GAP, useLook } from "../../theme";
 import { Field } from "./field";
 import { focusWhenShown } from "./focus";
 import { Box } from "./overlay";
@@ -19,8 +19,8 @@ export const PICKER_ROWS: int32 = 16;
 
 // A picker's box, centred in `areaWidth` at `y`: `columns` cells wide inside its padding, and as
 // tall as `count` rows up to `capacity`.
-export function pickerBox(columns: int32, count: int32, capacity: int32, y: float64, areaWidth: float64, cellWidth: float64, rowHeight: float64): Box {
-	const width = columns * cellWidth + 2 * PADDING;
+export function pickerBox(columns: int32, count: int32, capacity: int32, y: float64, areaWidth: float64, cellWidth: float64, rowHeight: float64, padding: float64): Box {
+	const width = columns * cellWidth + 2 * padding;
 	return { x: Math.max(0, (areaWidth - width) / 2), y, width, height: Math.min(count, capacity) * rowHeight };
 }
 
@@ -39,6 +39,7 @@ export function Picker(props: {
 	onCancel: () => void;
 }): NeonNode {
 	const grid = useGrid();
+	const look = useLook();
 	const [query, setQuery] = createSignal<string>("");
 	createEffect<boolean>(
 		(prev: boolean | null): boolean => props.shown(),
@@ -48,7 +49,7 @@ export function Picker(props: {
 		},
 	);
 	const capacity = (): int32 => grid().rowHeight <= 0 ? 0 : Math.round(props.box().height / grid().rowHeight) as int32;
-	const columns = (): int32 => grid().cellWidth <= 0 ? 0 : Math.round((props.box().width - 2 * PADDING) / grid().cellWidth) as int32;
+	const columns = (): int32 => grid().cellWidth <= 0 ? 0 : Math.round((props.box().width - 2 * look.padding) / grid().cellWidth) as int32;
 	const key = (e: NeonEvent): void => {
 		const k = listKeyOf(e.key);
 		if (k === null) { return; }
@@ -65,8 +66,8 @@ export function Picker(props: {
 				left: props.box().x,
 				top: props.box().y,
 				width: props.box().width,
-				padding: PADDING,
-				backgroundColor: PANEL,
+				padding: look.padding,
+				backgroundColor: look.panel,
 			}}>
 			<Field
 				value={query()}
@@ -103,9 +104,9 @@ when (testBuild) {
 	}
 
 	test "a picker is placed by its box, centred, its list as tall as its rows" {
-		const b = pickerBox(20, 30, 16, 18, 400, 10, 20);
+		const b = pickerBox(20, 30, 16, 18, 400, 10, 20, 6);
 		assert b.width == 212 && b.x == 94 && b.y == 18 && b.height == 320;
-		assert pickerBox(20, 3, 16, 18, 100, 10, 20).x == 0 && pickerBox(20, 3, 16, 18, 100, 10, 20).height == 60;
+		assert pickerBox(20, 3, 16, 18, 100, 10, 20, 6).x == 0 && pickerBox(20, 3, 16, 18, 100, 10, 20, 6).height == 60;
 	}
 
 	test "a picker lists its rows, routes its keys, reports its text and starts empty when shown again" {
@@ -120,7 +121,7 @@ when (testBuild) {
 		const root = mountedOn(host, <Picker
 			placeholder="file"
 			shown={shown()}
-			box={pickerBox(8, 5, 3, 0, 400, 10, 20)}
+			box={pickerBox(8, 5, 3, 0, 400, 10, 20, 6)}
 			count={5}
 			selected={selected()}
 			row={(k: int32, columns: int32): Row => ({ spans: [{ text: `file ${k}`.padEnd(columns, " ") }] })}

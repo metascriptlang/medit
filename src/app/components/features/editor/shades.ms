@@ -24,7 +24,7 @@ import {
 	selectionStripes,
 } from "../../../../view/frame";
 import { Waits } from "../../../../lsp/providers";
-import { CARET } from "../../../theme";
+import { Look, useLook } from "../../../theme";
 import { Box, Overlay } from "../../ui/overlay";
 import { createBlink } from "./blink";
 import { EditorTicks } from "./editorTicks";
@@ -57,11 +57,11 @@ function textX(surface: Surface): float64 {
 	return gutterWidth(surface.doc.lineCount()) * surface.grid().cellWidth;
 }
 
-function boxesOf(surface: Surface, stripes: () => Stripe[]): Accessor<ShadeBox[]> {
+function boxesOf(look: Look, surface: Surface, stripes: () => Stripe[]): Accessor<ShadeBox[]> {
 	return createMemo<ShadeBox[]>((): ShadeBox[] => {
 		const grid = surface.grid();
 		const x = textX(surface);
-		return stripes().map((s: Stripe): ShadeBox => stripeBox(s, x, grid.cellWidth, grid.rowHeight));
+		return stripes().map((s: Stripe): ShadeBox => stripeBox(look, s, x, grid.cellWidth, grid.rowHeight));
 	}, { equals: sameShades });
 }
 
@@ -95,22 +95,23 @@ export function TextShades(props: {
 }): NeonNode {
 	const { surface, ticks, occurrences } = props;
 	const doc = surface.doc;
+	const look = useLook();
 	const brackets = createBrackets(ticks, surface);
-	const lines = boxesOf(surface, (): Stripe[] => lineStripes(surface.frame(), ticks.selections()));
-	const folds = boxesOf(surface, (): Stripe[] => foldStripes(doc, surface.frame()));
-	const found = boxesOf(surface, (): Stripe[] => {
+	const lines = boxesOf(look, surface, (): Stripe[] => lineStripes(surface.frame(), ticks.selections()));
+	const folds = boxesOf(look, surface, (): Stripe[] => foldStripes(doc, surface.frame()));
+	const found = boxesOf(look, surface, (): Stripe[] => {
 		props.occurrencesSeen();
 		const f = surface.frame();
 		return f.rows.length == 0 ? [] : occurrenceStripes(doc, f, occurrences.within(f.firstOffset(), f.lastOffset()));
 	});
-	const matches = boxesOf(surface, (): Stripe[] => {
+	const matches = boxesOf(look, surface, (): Stripe[] => {
 		const q = props.matching();
 		const f = surface.frame();
 		if (q === null || f.rows.length == 0) { return []; }
 		return rangesStriped(doc, f, doc.shownMatches(q as Query, f.firstOffset(), f.lastOffset(), f.folds), Shade.Match);
 	});
-	const bracketed = boxesOf(surface, (): Stripe[] => rangesStriped(doc, surface.frame(), brackets(), Shade.Bracket));
-	const selected = boxesOf(surface, (): Stripe[] => selectionStripes(doc, surface.frame(), ticks.selections()));
+	const bracketed = boxesOf(look, surface, (): Stripe[] => rangesStriped(doc, surface.frame(), brackets(), Shade.Bracket));
+	const selected = boxesOf(look, surface, (): Stripe[] => selectionStripes(doc, surface.frame(), ticks.selections()));
 	return <>
 		<Boxes boxes={lines} />
 		<Boxes boxes={folds} />
@@ -144,6 +145,7 @@ export function createCaretBoxes(surface: Surface, ticks: EditorTicks): CaretBox
 // The carets, blinking, shown at once wherever they move.
 export function CaretLayer(props: { boxes: Accessor<Box[]>; waits?: Waits | null }): NeonNode {
 	const blink = createBlink(props.waits);
+	const look = useLook();
 	createEffect<Box[]>(
 		(prev: Box[] | null): Box[] => props.boxes(),
 		(now: Box[], prev: Box[] | null): Cleanup | null => {
@@ -151,7 +153,7 @@ export function CaretLayer(props: { boxes: Accessor<Box[]>; waits?: Waits | null
 			return null;
 		},
 	);
-	return ForUnkeyed<Box>({ each: props.boxes, children: (b: Accessor<Box>, index: number): NeonNode => <Overlay box={b()} color={CARET} shown={blink.on()} /> });
+	return ForUnkeyed<Box>({ each: props.boxes, children: (b: Accessor<Box>, index: number): NeonNode => <Overlay box={b()} color={look.caret} shown={blink.on()} /> });
 }
 
 when (testBuild) {

@@ -7,7 +7,7 @@ import { Query } from "../../../../model/navigation/find";
 import { Hit, ProjectResults } from "../../../../model/workspace/projectSearch";
 import { ListKey, listKeyOf, moveOf } from "../../../../input/listKeys";
 import { MenuMove } from "../../../../model/lists/menu";
-import { FOREGROUND, GAP, MATCH, MUTED } from "../../../theme";
+import { FOREGROUND, GAP, MATCH, MUTED, useLook } from "../../../theme";
 import { Field } from "../../ui/field";
 import { focusWhenShown } from "../../ui/focus";
 import { GroupList } from "../../ui/groupList";
@@ -45,6 +45,7 @@ export function SearchPanel(props: {
 	onClose: () => void;
 }): NeonNode {
 	const s = props.service;
+	const look = useLook();
 	const [query, setQuery] = createSignal<string>("");
 	const [caseSensitive, setCaseSensitive] = createSignal<boolean>(false);
 	const [wholeWord, setWholeWord] = createSignal<boolean>(false);
@@ -67,9 +68,9 @@ export function SearchPanel(props: {
 
 	const note = createMemo<Row>((): Row => ({
 		spans: [
-			toggleSpan("Aa", caseSensitive(), flipCase),
+			toggleSpan(look, "Aa", caseSensitive(), flipCase),
 			{ text: " " },
-			toggleSpan("Word", wholeWord(), flipWord),
+			toggleSpan(look, "Word", wholeWord(), flipWord),
 			{ text: `   ${searchNote(s.results())}`, style: { color: MUTED } },
 		],
 	}));
@@ -106,7 +107,7 @@ export function SearchPanel(props: {
 		groups: s.groups,
 		selected: s.selected,
 		capacity: accessor((): int32 => SEARCH_ROWS),
-		header: (k: string, count: int32, columns: int32): Row => headerRow(props.shown(k), count, columns),
+		header: (k: string, count: int32, columns: int32): Row => headerRow(look, props.shown(k), count, columns),
 		item: hitRow,
 		onPick: s.pick,
 	});

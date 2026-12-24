@@ -5,7 +5,7 @@ import { Style } from "../../../../../../neon/src/render/style";
 import { Choice, Completion } from "../../../../model/assist/completion";
 import { cellsOf, clipped } from "../../../../view/cells";
 import { completionTone } from "../../../../view/kinds";
-import { MUTED, colorOf } from "../../../theme";
+import { Look, useLook } from "../../../theme";
 import { Box } from "../../ui/overlay";
 import { PopupList } from "../../ui/popupList";
 import { Row } from "../../content/lineRow";
@@ -32,17 +32,17 @@ export function menuColumns(items: Completion[], choices: Choice[]): int32 {
 }
 
 // A choice's label, its matched characters underlined, then the suffix muted, cut to `columns`.
-export function completionRow(c: Completion, positions: int32[], columns: int32): Row {
+export function completionRow(look: Look, c: Completion, positions: int32[], columns: int32): Row {
 	const shift = c.label.byteIndexOf(c.filterText) as int32;
 	const base: Style = c.deprecated
-		? { color: MUTED, textDecorationLine: "line-through", textDecorationColor: MUTED }
-		: { color: colorOf(completionTone(c.kind)) };
+		? { color: look.muted, textDecorationLine: "line-through", textDecorationColor: look.muted }
+		: { color: look.tone(completionTone(c.kind)) };
 	const color = base.color as string;
 	const matched: Style = { color, textDecorationLine: c.deprecated ? "underline line-through" : "underline", textDecorationColor: color };
 	const spans: TextSpan[] = [];
 	const used = matchedSpans(c.label, positions, shift, base, matched, spans);
 	const suffix = clipped(suffixOf(c), columns - used);
-	if (suffix.byteLength > 0) { spans.push({ text: suffix, style: { color: MUTED } }); }
+	if (suffix.byteLength > 0) { spans.push({ text: suffix, style: { color: look.muted } }); }
 	return { spans };
 }
 
@@ -56,9 +56,10 @@ export function CompletionMenu(props: {
 	columns: Accessor<int32>;
 	top: Accessor<int32>;
 }): NeonNode {
+	const look = useLook();
 	const row = (k: int32, columns: int32): Row => {
 		const choice = props.choices()[k];
-		return completionRow(props.items()[choice.index], choice.positions, columns);
+		return completionRow(look, props.items()[choice.index], choice.positions, columns);
 	};
 	return <PopupList
 		shown={props.shown()}
@@ -76,6 +77,7 @@ when (testBuild) {
 	import { createSignal } from "../../../../../../neon/src/core/signal";
 	import { flush } from "../../../../../../neon/src/core/runtime";
 	import { Tone } from "../../../../view/tone";
+	import { DEFAULT_LOOK, MUTED, colorOf } from "../../../theme";
 	import { mounted, textsIn } from "../../ui/testing";
 
 	function item(label: string, detail: string, kind: int32, deprecated: boolean): Completion {
@@ -90,14 +92,14 @@ when (testBuild) {
 		const items = [item("console", "Console", 6, false), item("const", "const", 14, true)];
 		const choices: Choice[] = [{ index: 0, positions: [0, 1, 3] }, { index: 1, positions: [] }];
 		assert menuColumns(items, choices) == 15;
-		const first = completionRow(items[0], choices[0].positions, 12).spans;
+		const first = completionRow(DEFAULT_LOOK, items[0], choices[0].positions, 12).spans;
 		assert first.length == 5;
 		assert first[0].text == "co" && first[0].style.textDecorationLine == "underline";
 		assert first[0].style.color == colorOf(Tone.Variable);
 		assert first[1].text == "n" && first[1].style.textDecorationLine === null;
 		assert first[2].text == "s" && first[3].text == "ole";
 		assert first[4].text == " Con…" && first[4].style.color == MUTED;
-		const second = completionRow(items[1], [], 12).spans;
+		const second = completionRow(DEFAULT_LOOK, items[1], [], 12).spans;
 		assert second.length == 1 && second[0].text == "const" && second[0].style.textDecorationLine == "line-through";
 	}
 

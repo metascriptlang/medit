@@ -5,25 +5,15 @@ import { createMemo } from "../../../../../../neon/src/core/memo";
 import { createEffect, onSettled } from "../../../../../../neon/src/core/effect";
 import { Cleanup } from "../../../../../../neon/src/core/types";
 import { Show } from "../../../../../../neon/src/macros/ui/flow";
-import { createStyles, styleOf } from "../../../../../../neon/src/macros/ui/style";
 import { TextInput, TextInputHandle, TextSelection, View } from "../../../../../../neon/src/components/primitives";
-import { FIELD, FONT_SIZE, FOREGROUND } from "../../../theme";
+import { useLook } from "../../../theme";
 import { Renamer, Renaming } from "../../../../model/assist/rename";
+import { fieldStyle } from "../../ui/field";
 import { Box, NO_BOX } from "../../ui/overlay";
 import { tracked } from "../../ui/tracked";
 import { Anchor, Surface, anchorOf } from "../editor/surface";
 
 const RENAME_COLUMNS: int32 = 30;
-
-const styles = createStyles({
-	field: {
-		height: 26,
-		paddingLeft: 6,
-		backgroundColor: FIELD,
-		color: FOREGROUND,
-		fontSize: FONT_SIZE,
-	},
-});
 
 export function RenameField(props: {
 	shown: Accessor<boolean>;
@@ -34,6 +24,7 @@ export function RenameField(props: {
 	confirmed: () => void;
 	cancelled: () => void;
 }): NeonNode {
+	const style = fieldStyle(useLook());
 	const key = (e: NeonEvent): void => {
 		match (e.key) {
 			"Escape" => { props.cancelled(); }
@@ -44,7 +35,7 @@ export function RenameField(props: {
 	return <Show when={props.shown()}>
 		<View style={{ position: "absolute", left: props.box().x, top: props.box().y, width: props.box().width }}>
 			<TextInput
-				style={styles.field}
+				style={style}
 				value={props.name()}
 				selection={props.selection()}
 				ref={(input: TextInputHandle): void => { onSettled((): Cleanup | null => { input.focus(); return null; }); }}

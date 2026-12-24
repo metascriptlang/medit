@@ -1,3 +1,4 @@
+import { createContext, useContext } from "../../../neon/src/render/context";
 import { Tone } from "../view/tone";
 import { Severity } from "../model/assist/diagnostics";
 
@@ -44,4 +45,56 @@ export function severityColor(severity: Severity): string {
 		Severity.Information => "#89b4fa",
 		Severity.Hint => "#94e2d5",
 	};
+}
+
+// What a pane draws with. A tone's colour is #rrggbb, because faded text adds an alpha to it. The
+// window's own font shows when `fontFamily` is null, and rows as tall as the font when `lineHeight` is.
+export interface Look {
+	background: string;
+	foreground: string;
+	muted: string;
+	selection: string;
+	match: string;
+	bracket: string;
+	readHighlight: string;
+	writeHighlight: string;
+	currentLine: string;
+	currentNumber: string;
+	caret: string;
+	panel: string;
+	field: string;
+	tone: (tone: Tone) => string;
+	severity: (severity: Severity) => string;
+	fontFamily: string | null;
+	fontSize: float64;
+	lineHeight: float64 | null;
+	padding: float64;
+}
+
+export const DEFAULT_LOOK: Look = {
+	background: BACKGROUND,
+	foreground: FOREGROUND,
+	muted: MUTED,
+	selection: SELECTION,
+	match: MATCH,
+	bracket: BRACKET,
+	readHighlight: READ_HIGHLIGHT,
+	writeHighlight: WRITE_HIGHLIGHT,
+	currentLine: CURRENT_LINE,
+	currentNumber: CURRENT_NUMBER,
+	caret: CARET,
+	panel: PANEL,
+	field: FIELD,
+	tone: colorOf,
+	severity: severityColor,
+	fontFamily: null,
+	fontSize: FONT_SIZE,
+	lineHeight: null,
+	padding: PADDING,
+};
+
+export const LookContext = createContext<Look>(DEFAULT_LOOK);
+
+export function useLook(): Look {
+	return useContext(LookContext);
 }

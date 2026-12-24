@@ -11,7 +11,7 @@ import { pickerOver } from "../outline/outlinePicker";
 import { Command } from "../../../../commands/index";
 import { Palette } from "../../../../model/workspace/palette";
 import { Keymap } from "../../../../input/keymap";
-import { FOREGROUND, MUTED } from "../../../theme";
+import { Look, useLook } from "../../../theme";
 import { Row } from "../../content/lineRow";
 import { cellsOf, clipped } from "../../../../view/cells";
 import { matchedSpans } from "../../content/rowSpans";
@@ -47,17 +47,17 @@ export function paletteColumns(palette: Palette): int32 {
 	return Math.min(MAX_COLUMNS, Math.max(MIN_COLUMNS, titles + KEY_GAP + keys));
 }
 
-export function paletteRow(palette: Palette, k: int32, columns: int32): Row {
+export function paletteRow(look: Look, palette: Palette, k: int32, columns: int32): Row {
 	const listed = palette.rows()[k];
-	const base: Style = { color: FOREGROUND };
-	const matched: Style = { color: FOREGROUND, textDecorationLine: "underline", textDecorationColor: FOREGROUND };
+	const base: Style = { color: look.foreground };
+	const matched: Style = { color: look.foreground, textDecorationLine: "underline", textDecorationColor: look.foreground };
 	const c = palette.command(listed.index);
 	const keyCells = cellsOf(c.key);
 	const title = clipped(c.title, columns - keyCells - KEY_GAP);
 	const spans: TextSpan[] = [];
 	const used = matchedSpans(title, listed.positions, 0, base, matched, spans);
 	spans.push({ text: " ".repeat(Math.max(0, columns - used - keyCells)), style: base });
-	if (keyCells > 0) { spans.push({ text: c.key, style: { color: MUTED } }); }
+	if (keyCells > 0) { spans.push({ text: c.key, style: { color: look.muted } }); }
 	return { spans };
 }
 
@@ -70,15 +70,16 @@ export function PalettePopup(props: {
 	closed: () => void;
 }): NeonNode {
 	const { palette, surface } = props;
+	const look = useLook();
 	return <Picker
 		placeholder="command"
 		shown={tracked(props.seen, (): boolean => palette.shown())}
-		box={tracked(props.seen, (): Box => pickerOver(surface, paletteColumns(palette), palette.rows().length as int32))}
+		box={tracked(props.seen, (): Box => pickerOver(surface, paletteColumns(palette), palette.rows().length as int32, look.padding))}
 		count={tracked(props.seen, (): int32 => palette.rows().length as int32)}
 		selected={tracked(props.seen, (): int32 => palette.selected)}
 		row={(k: int32, columns: int32): Row => {
 			props.seen();
-			return paletteRow(palette, k, columns);
+			return paletteRow(look, palette, k, columns);
 		}}
 		onQuery={(text: string): void => { palette.search(text); }}
 		onMove={(m: MenuMove): void => { palette.move(m); }}
@@ -103,6 +104,7 @@ when (testBuild) {
 	import { Viewport } from "../../../../view/viewport";
 	import { Grid } from "../../ui/grid";
 	import { TEST_GRID, mounted, textsIn } from "../../ui/testing";
+	import { DEFAULT_LOOK, MUTED } from "../../../theme";
 	import { createVersion } from "../../ui/tracked";
 	import { Area } from "../editor/surface";
 	import { completionKeymap, defaultKeymap, listKeymap, signatureKeymap } from "../../../../input/keymap";
@@ -117,7 +119,7 @@ when (testBuild) {
 		palette.open();
 		palette.search("toggle comments");
 		const columns = paletteColumns(palette);
-		const row = paletteRow(palette, 0, columns).spans;
+		const row = paletteRow(DEFAULT_LOOK, palette, 0, columns).spans;
 		assert row[0].text == "toggle comments" && row[0].style.textDecorationLine == "underline";
 		const key = row[row.length - 1];
 		assert key.text == "ctrl+/" && key.style.color == MUTED;

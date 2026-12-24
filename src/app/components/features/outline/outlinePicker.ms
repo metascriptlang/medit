@@ -15,7 +15,7 @@ import { tracked } from "../../ui/tracked";
 import { ViewportState } from "../editor/viewportState";
 import { Surface } from "../editor/surface";
 import { symbolTone } from "../../../../view/kinds";
-import { colorOf } from "../../../theme";
+import { Look, useLook } from "../../../theme";
 import { Row } from "../../content/lineRow";
 import { cellsOf, clipped } from "../../../../view/cells";
 import { matchedSpans } from "../../content/rowSpans";
@@ -36,10 +36,10 @@ export function outlineColumns(outline: Outline): int32 {
 }
 
 // A symbol indented by its depth in its kind's colour, the matched characters underlined.
-export function outlineRow(outline: Outline, k: int32, columns: int32): Row {
+export function outlineRow(look: Look, outline: Outline, k: int32, columns: int32): Row {
 	const listed = outline.rows()[k];
 	const item = outline.item(listed.index);
-	const color = colorOf(symbolTone(item.kind));
+	const color = look.tone(symbolTone(item.kind));
 	const base: Style = { color };
 	const matched: Style = { color, textDecorationLine: "underline", textDecorationColor: color };
 	const indent = INDENT.repeat(item.depth);
@@ -49,11 +49,11 @@ export function outlineRow(outline: Outline, k: int32, columns: int32): Row {
 }
 
 // The picker over the editor's top as tall as the editor leaves room for.
-export function pickerOver(surface: Surface, columns: int32, total: int32): Box {
+export function pickerOver(surface: Surface, columns: int32, total: int32, padding: float64): Box {
 	const f = surface.frame();
 	const grid = surface.grid();
 	const count = Math.max(1, Math.min(PICKER_ROWS, f.view.rows - 3));
-	return pickerBox(columns, total, count, 0, surface.area().width, grid.cellWidth, grid.rowHeight);
+	return pickerBox(columns, total, count, 0, surface.area().width, grid.cellWidth, grid.rowHeight, padding);
 }
 
 // The document's symbols to pick from. The editor shows the selected one while the picker is
@@ -69,6 +69,7 @@ export function OutlinePopup(props: {
 }): NeonNode {
 	const { outline, viewport, surface } = props;
 	const doc = surface.doc;
+	const look = useLook();
 	let from: Viewport | null = null;
 	let fromHead = -1;
 	const shown = createMemo<boolean>((): boolean => tracked(props.seen, (): boolean => outline.shown()));
@@ -94,12 +95,12 @@ export function OutlinePopup(props: {
 	return <Picker
 		placeholder="symbol"
 		shown={shown()}
-		box={tracked(props.seen, (): Box => pickerOver(surface, outlineColumns(outline), outline.rows().length as int32))}
+		box={tracked(props.seen, (): Box => pickerOver(surface, outlineColumns(outline), outline.rows().length as int32, look.padding))}
 		count={tracked(props.seen, (): int32 => outline.rows().length as int32)}
 		selected={tracked(props.seen, (): int32 => outline.selected)}
 		row={(k: int32, columns: int32): Row => {
 			props.seen();
-			return outlineRow(outline, k, columns);
+			return outlineRow(look, outline, k, columns);
 		}}
 		onQuery={(text: string): void => { outline.search(text); }}
 		onMove={(m: MenuMove): void => { outline.move(m); }}
@@ -120,6 +121,7 @@ when (testBuild) {
 	import { Document } from "../../../../model/core/document";
 	import { OutlineItem, SymbolProvider } from "../../../../model/assist/outline";
 	import { Tone } from "../../../../view/tone";
+	import { DEFAULT_LOOK, colorOf } from "../../../theme";
 	import { createRoot } from "../../../../../../neon/src/core/owner";
 	import { flush } from "../../../../../../neon/src/core/runtime";
 	import { accessor } from "../../../../../../neon/src/core/signal";
@@ -147,7 +149,7 @@ when (testBuild) {
 		answer([{ name: "Shape", kind: 5, depth: 0, from: 0, to: 25 }, { name: "draw", kind: 6, depth: 1, from: 14, to: 23 }]);
 		outline.search("dw");
 		assert outlineColumns(outline) == MIN_COLUMNS;
-		const rows = [outlineRow(outline, 0, 30), outlineRow(outline, 1, 30)];
+		const rows = [outlineRow(DEFAULT_LOOK, outline, 0, 30), outlineRow(DEFAULT_LOOK, outline, 1, 30)];
 		assert rows[0].spans[1].text == "Shape" && rows[0].spans[1].style.color == colorOf(Tone.Type);
 		const draw = rows[1].spans;
 		assert draw[0].text == "  " && draw[1].text == "d" && draw[1].style.textDecorationLine == "underline";

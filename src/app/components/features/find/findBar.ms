@@ -2,30 +2,18 @@ import { onSettled } from "../../../../../../neon/src/core/effect";
 import { Cleanup } from "../../../../../../neon/src/core/types";
 import { NeonNode } from "../../../../../../neon/src/render/node";
 import { NeonEvent } from "../../../../../../neon/src/render/event";
-import { createStyles, styleOf } from "../../../../../../neon/src/macros/ui/style";
 import { Show } from "../../../../../../neon/src/macros/ui/flow";
 import { Text, TextInputHandle, View } from "../../../../../../neon/src/components/primitives";
 import { TextSpan } from "../../../../../../neon/src/render/hostTypes";
-import { MUTED, PADDING, PANEL } from "../../../theme";
+import { Look, useLook } from "../../../theme";
 import { Field } from "../../ui/field";
 import { toggleSpan } from "../../content/rowSpans";
 import { Finder } from "./finder";
 
-const styles = createStyles({
-	panel: {
-		position: "absolute",
-		top: 0,
-		right: PADDING * 2,
-		width: 360,
-		padding: 6,
-		gap: 4,
-		backgroundColor: PANEL,
-	},
-	note: { fontSize: 12, color: MUTED },
-});
+const NOTE_SMALLER: float64 = 2;
 
-function status(finder: Finder, moved: () => void): TextSpan[] {
-	const toggle = (label: string, on: boolean, flip: () => void): TextSpan => toggleSpan(label, on, (): void => {
+function status(look: Look, finder: Finder, moved: () => void): TextSpan[] {
+	const toggle = (label: string, on: boolean, flip: () => void): TextSpan => toggleSpan(look, label, on, (): void => {
 		flip();
 		moved();
 	});
@@ -43,6 +31,7 @@ export function FindBar(props: {
 	closed: () => void;
 }): NeonNode {
 	const finder = props.finder;
+	const look = useLook();
 	const close = (): void => {
 		finder.close();
 		props.closed();
@@ -82,7 +71,16 @@ export function FindBar(props: {
 		}
 	};
 	return <Show when={finder.shown()}>
-		<View style={styles.panel}>
+		<View
+			style={{
+				position: "absolute",
+				top: 0,
+				right: look.padding * 2,
+				width: 360,
+				padding: 6,
+				gap: 4,
+				backgroundColor: look.panel,
+			}}>
 			<Field
 				value={finder.query()}
 				placeholder="Find"
@@ -102,8 +100,8 @@ export function FindBar(props: {
 				/>
 			</Show>
 			<Text
-				style={styles.note}
-				spans={status(finder, props.moved)}
+				style={{ fontSize: look.fontSize - NOTE_SMALLER, fontFamily: look.fontFamily, color: look.muted }}
+				spans={status(look, finder, props.moved)}
 			/>
 		</View>
 	</Show>;

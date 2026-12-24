@@ -5,7 +5,7 @@ import { createMemo } from "../../../../../neon/src/core/memo";
 import { Repeat } from "../../../../../neon/src/macros/ui/flow";
 import { View } from "../../../../../neon/src/components/primitives";
 import { scrolledTop } from "../../../view/cells";
-import { SELECTION } from "../../theme";
+import { useLook } from "../../theme";
 import { Box, NO_BOX, Overlay } from "./overlay";
 import { columnsIn, useGrid } from "./grid";
 import { LineRow, Row, sameRow } from "../content/lineRow";
@@ -27,6 +27,7 @@ export function ListWindow(props: {
 	onPress?: ((index: int32) => void) | null;
 }): NeonNode {
 	const grid = useGrid();
+	const look = useLook();
 	const [width, setWidth] = createSignal<float64>(0);
 	const given = props.columns;
 	const insetOf = props.inset;
@@ -66,7 +67,7 @@ export function ListWindow(props: {
 		}}
 		onLayout={given === null ? (e: NeonEvent): void => { setWidth(e.width); } : null}
 	>
-		<Overlay box={picked()} color={SELECTION} shown={picked().width > 0} />
+		<Overlay box={picked()} color={look.selection} shown={picked().width > 0} />
 		{Repeat({ count: visible, from: accessor((): number => top()), children: slot })}
 	</View>;
 }

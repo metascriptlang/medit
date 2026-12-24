@@ -1,7 +1,7 @@
 import { NeonNode } from "../../../../../neon/src/render/node";
 import { Accessor } from "../../../../../neon/src/core/signal";
 import { Text, View } from "../../../../../neon/src/components/primitives";
-import { BACKGROUND, FONT_SIZE, FOREGROUND } from "../../theme";
+import { useLook } from "../../theme";
 import { Box } from "../ui/overlay";
 
 export function Preedit(props: {
@@ -9,18 +9,20 @@ export function Preedit(props: {
 	at: Accessor<Box>;
 	cellWidth: Accessor<float64>;
 }): NeonNode {
+	const look = useLook();
 	return <View
 		style={{
 			position: "absolute",
 			left: props.at().x,
 			top: props.at().y,
-			backgroundColor: BACKGROUND,
+			backgroundColor: look.background,
 			pointerEvents: "none",
 		}}>
 		<Text
 			style={{
-				fontSize: FONT_SIZE,
-				color: FOREGROUND,
+				fontSize: look.fontSize,
+				fontFamily: look.fontFamily,
+				color: look.foreground,
 				height: props.at().height,
 				textDecorationLine: "underline",
 			}}

@@ -5,7 +5,7 @@ import { TextSpan } from "../../../../../neon/src/render/hostTypes";
 import { Style } from "../../../../../neon/src/render/style";
 import { styleToCss } from "../../../../../neon/src/render/css";
 import { Text } from "../../../../../neon/src/components/primitives";
-import { FONT_SIZE } from "../../theme";
+import { useLook } from "../../theme";
 import { useGrid } from "../ui/grid";
 
 export struct Row {
@@ -34,8 +34,9 @@ export function LineRow(props: {
 	onPress?: ((e: NeonEvent) => void) | null;
 }): NeonNode {
 	const grid = useGrid();
+	const look = useLook();
 	return <Text
-		style={{ fontSize: FONT_SIZE, height: grid().rowHeight }}
+		style={{ fontSize: look.fontSize, fontFamily: look.fontFamily, height: grid().rowHeight }}
 		cellWidth={grid().cellWidth}
 		spans={props.row().spans}
 		onPress={props.onPress}

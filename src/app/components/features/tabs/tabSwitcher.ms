@@ -21,7 +21,7 @@ export function TabSwitcher(props: {
 	const rows = createMemo<int32>((): int32 => Math.min(PICKER_ROWS, props.paths().length as int32));
 	const box = createMemo<Box>((): Box => {
 		const g = grid();
-		return pickerBox(columns(), props.paths().length as int32, PICKER_ROWS, g.rowHeight, props.width(), g.cellWidth, g.rowHeight);
+		return pickerBox(columns(), props.paths().length as int32, PICKER_ROWS, g.rowHeight, props.width(), g.cellWidth, g.rowHeight, PADDING);
 	});
 	return <View
 		style={{
