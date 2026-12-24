@@ -108,6 +108,10 @@ export function SourcePane(path: string, text: string, clip: Clip): NeonNode {
   `isDirty()` in place. Edit through the `Editor` (`replaceSelections`, or `begin`, `change`, `end`),
   never `doc.splice`, which neither undoes nor is heard. A `Document` has one `Editor`: a second one keeps
   its own undo steps, whose offsets the first one's edits move, and its undo then cuts the wrong text.
+- When the file changes on disk, `onDisk(stampWas, stampNow, editor.isDirty())` says whether to reload, and
+  `reloaded(editor, fileText)` puts the new text in as one undo step that keeps the cursors and leaves the
+  editor clean. `watchText` hears that edit before the editor is clean again, so a dirty mark reads
+  `isDirty()` from `watch`, which hears cursor moves and saves too.
 - The pane stops the keys it takes; any other goes on to the nodes above it. Without `workspace` those
   include the keys of tabs and pickers, without `save` ctrl+s: the embedder then stores
   `doc.fileText()` and calls `markSaved()`. The keymap binds no Command chord, so on macOS they all go on.

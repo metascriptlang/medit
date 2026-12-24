@@ -4,6 +4,7 @@ export { Clip } from "../commands/index";
 export { Document } from "../model/core/document";
 export { Editor } from "../model/core/editor";
 export { editorFor } from "../model/editing/fileEditor";
+export { OnDisk, onDisk, reloaded } from "../model/editing/reload";
 export { Severity } from "../model/assist/diagnostics";
 export { Workspace } from "../model/workspace/workspace";
 export { Syntax, syntaxFor } from "../syntax/syntax";
@@ -19,7 +20,7 @@ when (testBuild) {
 	import { Style } from "../../../neon/src/render/style";
 	import { View } from "../../../neon/src/components/primitives";
 	import { textsIn } from "./components/ui/testing";
-	import { Clip, DEFAULT_LOOK, Document, Editor, EmbeddedPane, Look, Severity, Syntax, Tone, editorFor, syntaxFor } from "./index";
+	import { Clip, DEFAULT_LOOK, Document, Editor, EmbeddedPane, Look, Severity, Syntax, Tone, OnDisk, editorFor, onDisk, reloaded, syntaxFor } from "./index";
 
 	const NO_CLIP: Clip = { write: (text: string): void => {}, read: (done: (text: string) => void): void => {} };
 
@@ -222,6 +223,24 @@ when (testBuild) {
 			<EmbeddedPane editor={first} path="a.txt" clip={NO_CLIP} />
 			<EmbeddedPane editor={second} path="b.ms" clip={NO_CLIP} syntax={syntax} look={LIGHT} />
 		</>);
+	}
+
+	test "a file changed on disk reaches the pane in one edit that keeps the caret's character, is clean and undoes at once" {
+		const editor = editorFor("a.txt", "one\ntwo\nthree\n");
+		const w = new EmbedderWindow(<EmbeddedPane editor={editor} path="a.txt" clip={NO_CLIP} />);
+		for (const chord of ["ArrowDown", "ArrowDown", "ArrowRight", "ArrowRight"]) { w.press(chord); }
+		const before = caretOf(w, 0, DEFAULT_LOOK);
+		const heard: string[] = [];
+		const _stop = editor.watchText((): void => { heard.push(editor.doc.text()); });
+		assert onDisk("1", "2", editor.isDirty()) == OnDisk.Reload;
+		reloaded(editor, "zero\none\ntwo\nthree\n");
+		flush();
+		assert w.texts(0).includes("zero") && w.texts(0).includes("three");
+		const after = caretOf(w, 0, DEFAULT_LOOK);
+		assert after.left == before.left && (after.top as float64) == (before.top as float64) + 18;
+		assert heard.join("|") == "zero\none\ntwo\nthree\n" && !editor.isDirty();
+		w.press("ctrl+z");
+		assert editor.doc.text() == "one\ntwo\nthree\n" && !w.texts(0).includes("zero") && !editor.canUndo();
 	}
 
 	test "two panes in one window each draw in their own look, on cells measured in their own font" {
