@@ -127,7 +127,8 @@ Run from the repository root: fonts are loaded by relative path.
 
 ## Gate
 
-`sh scripts/gate.sh`: `msc test` on every file under `src/` that holds tests, the bridge's
-`node --test scripts/lspBridgeFiles.test.mjs` (under a second), the open bench at 100 MB, then both
-builds above; a land runs it with `wt.sh land --gate 'sh scripts/gate.sh'`. WebGPU has no
-adapter in headless Chrome on this machine, so it builds but renders only in a headed browser.
+`sh scripts/gate.sh`: every test under `src/`, built as two programs (one of `src/app`, one of the
+headless rest) because a build per file took about an hour on a loaded host, 2026-12-24; the bridge's
+`node --test scripts/lspBridgeFiles.test.mjs`; the open bench at 100 MB; then both builds above. Names
+of its parts (`tests bridge bench desktop gl wgpu`) run only those, so a land can spread them over hosts.
+WebGPU has no adapter in headless Chrome on this machine, so it builds but renders only in a headed browser.

@@ -1,17 +1,59 @@
 #!/bin/sh
-# The land gate of CLAUDE.md §Gate: every test file, the bridge tests, the open bench at 100 MB, then the desktop and both web builds.
+# The land gate of CLAUDE.md §Gate. Names of its parts run only those: tests bridge bench desktop gl wgpu.
 set -e
 cd "$(dirname "$0")/.."
 mkdir -p out
-for f in $(grep -rlE '^[[:space:]]*test "' src); do
-	msc test "$f" > out/gate-test.log 2>&1 || { grep -E "^ *(×|AssertionError|at )|error" out/gate-test.log | head -20; echo "gate: red in $f"; exit 1; }
-	echo "gate: green $f"
+[ $# -gt 0 ] || set -- tests bridge bench desktop gl wgpu
+
+red() { tail -20 "$1"; echo "gate: $2"; exit 1; }
+
+indexTests() {
+	dir=$1; shift
+	(cd "$dir" && find . -name '*.ms' ! -name gateTests.ms "$@" -exec grep -lE '^[[:space:]]*test "' {} + | sort |
+		sed 's/^\(.*\)\.ms$/import "\1";/') > "$dir/gateTests.ms"
+}
+
+runTests() {
+	msc test "$1/gateTests.ms" --cache-dir="out/gate-cache-$2" > "out/gate-$2.log" 2>&1 || {
+		grep -E '^ *(×|AssertionError|at )|error' "out/gate-$2.log" | head -20
+		echo "gate: $2 tests are red"
+		return 1
+	}
+	echo "gate: $2 tests green, $(grep -c . "$1/gateTests.ms") files,$(grep -E '^ +Tests ' "out/gate-$2.log" | sed 's/ *Tests//')"
+}
+
+for part in "$@"; do
+	case "$part" in
+	tests)
+		trap 'rm -f src/gateTests.ms src/app/gateTests.ms' EXIT
+		indexTests src ! -path './app/*'
+		indexTests src/app
+		runTests src headless & headless=$!
+		runTests src/app app & app=$!
+		failed=0
+		wait $headless || failed=1
+		wait $app || failed=1
+		[ $failed -eq 0 ] || exit 1
+		;;
+	bridge)
+		node --test scripts/lspBridgeFiles.test.mjs > out/gate-bridge.log 2>&1 || red out/gate-bridge.log "the bridge tests are red"
+		echo "gate: bridge tests green"
+		;;
+	bench)
+		msc run --release scripts/openBench.ms -- 100 > out/gate-bench.log 2>&1 || red out/gate-bench.log "the open bench is red"
+		echo "gate: open bench within budget at 100 MB"
+		;;
+	desktop)
+		msc build src/app/medic.ms --output=out/medic.exe > out/gate-desktop.log 2>&1 || red out/gate-desktop.log "desktop build failed"
+		echo "gate: desktop built"
+		;;
+	gl | wgpu)
+		sh scripts/buildWeb.sh "$part" > "out/gate-$part.log" 2>&1 || red "out/gate-$part.log" "web $part build failed"
+		echo "gate: web $part built"
+		;;
+	*)
+		echo "gate: no part named $part"
+		exit 1
+		;;
+	esac
 done
-node --test scripts/lspBridgeFiles.test.mjs > out/gate-bridge.log 2>&1 || { tail -30 out/gate-bridge.log; echo "gate: the bridge tests are red"; exit 1; }
-echo "gate: bridge tests green"
-msc run --release scripts/openBench.ms -- 100 > out/gate-bench.log 2>&1 || { tail -8 out/gate-bench.log; echo "gate: the open bench is red"; exit 1; }
-echo "gate: open bench within budget at 100 MB"
-msc build src/app/medic.ms --output=out/medic.exe > out/gate-desktop.log 2>&1 || { tail -20 out/gate-desktop.log; echo "gate: desktop build failed"; exit 1; }
-echo "gate: desktop built"
-sh scripts/buildWeb.sh gl wgpu > out/gate-web.log 2>&1 || { tail -20 out/gate-web.log; echo "gate: web build failed"; exit 1; }
-echo "gate: web gl and wgpu built"
