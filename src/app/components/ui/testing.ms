@@ -5,6 +5,8 @@ import { Host, HostNode, MockNode, mockHost, mockNode, render } from "../../../.
 import { Style, StyleValue } from "../../../../../neon/src/render/style";
 import { TextSpan } from "../../../../../neon/src/render/hostTypes";
 import { spanParagraph } from "../../../../../neon/src/render/spanHost";
+import { KeyPlatform } from "../../../input/keymap";
+import { KeysContext } from "../../keys";
 import { Grid, GridContext } from "./grid";
 
 export const TEST_GRID: Grid = { cellWidth: 10, rowHeight: 20 };
@@ -12,7 +14,7 @@ export const TEST_GRID: Grid = { cellWidth: 10, rowHeight: 20 };
 export function mountedOn(host: Host, view: NeonNode): MockNode {
 	const [grid, _setGrid] = createSignal<Grid>(TEST_GRID);
 	const root = mockNode("root");
-	render(<GridContext value={{ grid }}>{view}</GridContext>, host, root as unknown as HostNode);
+	render(<KeysContext value={KeyPlatform.Other}><GridContext value={{ grid }}>{view}</GridContext></KeysContext>, host, root as unknown as HostNode);
 	flush();
 	return root;
 }

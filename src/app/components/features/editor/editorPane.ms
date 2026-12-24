@@ -21,6 +21,7 @@ import { Session } from "../../../../lsp/session";
 import { rowHolding } from "../../../../view/frame";
 import { Box } from "../../ui/overlay";
 import { useGrid } from "../../ui/grid";
+import { useKeys } from "../../../keys";
 import { createVersion } from "../../ui/tracked";
 import { CompletionPopup, MenuShown, createCompletionPlace } from "../completion/completionPopup";
 import { FindBar } from "../find/findBar";
@@ -115,6 +116,7 @@ export function EditorPane(props: EditorPaneProps): NeonNode {
 	const goTo = createGoTo(editor, folds, ticks, viewport, refocus);
 	const commands = createEditorCommands({
 		editor,
+		keys: useKeys(),
 		folds,
 		expander: new Expander(ancestors),
 		viewport,

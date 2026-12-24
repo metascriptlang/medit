@@ -10,7 +10,9 @@ import { OpenFile, Workbench } from "../../model/workspace/workbench";
 import { Syntax, syntaxFor } from "../../syntax/syntax";
 import { Session } from "../../lsp/session";
 import { Away, editsIn } from "../../lsp/workspaceEdit";
+import { defaultKeymap } from "../../input/keymap";
 import { createTick } from "../components/ui/tracked";
+import { useKeys } from "../keys";
 import { Platform } from "../platform";
 import { Notices, createNotices } from "./notices";
 import { Servers, createServers } from "./servers";
@@ -84,7 +86,7 @@ export class Documents {
 			moved: (): void => { this.moved(); },
 			revealed: (file: OpenFile, at: int32): void => { (this.items.get(file.key) as Item).revealAt(at); },
 			told: (message: string): void => { this.notices.tell(message); },
-		});
+		}, defaultKeymap([], useKeys()).labels().get("save") as string);
 		if (first !== null) {
 			const failed = this.bench.open(first as string);
 			if (failed !== null) { platform.fail(failed as string); }
@@ -98,7 +100,6 @@ export class Documents {
 			setActive(this.activeKey());
 			onMoved();
 		};
-		// An effect runs once the panes of the closed files, which read their items, are gone.
 		createEffect<string[]>((prev: string[] | null): string[] => keys(), (now: string[], prev: string[] | null): Cleanup | null => {
 			for (const item of this.leaving) { item.dispose(); }
 			this.leaving = [];
@@ -148,6 +149,9 @@ when (testBuild) {
 	import { MemoryDisk } from "../../model/workspace/testing";
 	import { AwayEdit } from "../../lsp/workspaceEdit";
 	import { Clip } from "../../commands/index";
+	import { setContext } from "../../../../neon/src/render/context";
+	import { KeyPlatform } from "../../input/keymap";
+	import { KeysContext } from "../keys";
 
 	const NO_CLIP: Clip = { write: (text: string): void => {}, read: (done: (text: string) => void): void => {} };
 
@@ -227,6 +231,23 @@ when (testBuild) {
 		flush();
 		assert mark() == "clean" && runs == 3;
 		dispose();
+	}
+
+	test "a tab with unsaved changes says which key saves them, as the platform writes it" {
+		const said = (keys: KeyPlatform): string => {
+			const [docs, dispose] = createRoot<[Documents, () => void]>((d: () => void): [Documents, () => void] => {
+				setContext(KeysContext, keys);
+				return documentsOver(filled(), [0]);
+			});
+			const _a = docs.bench.open("a.ms");
+			docs.item("a.ms").file.editor.replaceSelections("x");
+			docs.bench.close("a.ms");
+			flush();
+			const told = docs.item("a.ms").told();
+			dispose();
+			return told;
+		};
+		assert said(KeyPlatform.Apple).includes(": ⌘S saves them") && said(KeyPlatform.Other).includes(": ctrl+s saves them");
 	}
 
 	test "a jump reaches the item's reveal, and a closed file's item is gone" {

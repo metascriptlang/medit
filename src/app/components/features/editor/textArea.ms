@@ -19,6 +19,7 @@ import { Fit, fitIn } from "../../../../view/pointer";
 import { Preedit } from "../../content/preedit";
 import { Box, NO_BOX } from "../../ui/overlay";
 import { createTick } from "../../ui/tracked";
+import { keyPress, useKeys } from "../../../keys";
 import { Assists } from "./assists";
 import { EditorCommands } from "./editorCommands";
 import { EditorPointer } from "./editorPointer";
@@ -50,6 +51,7 @@ export function TextArea(props: {
 }): NeonNode {
 	const { surface, syntax, session, ticks, viewport, assists, commands, pointer } = props;
 	const doc = surface.doc;
+	const keys = useKeys();
 	const [preedit, setPreedit] = createSignal<string>("");
 	const [focused, setFocused] = createSignal<boolean>(false);
 	const heard = createTick(session === null ? NO_SESSION : (changed: () => void): () => void => (session as Session).watch(changed));
@@ -99,7 +101,7 @@ export function TextArea(props: {
 				e.stopPropagation();
 				return;
 			}
-			const taken = commands.key({ key: e.key, ctrl: e.ctrlKey, alt: e.altKey, shift: e.shiftKey, meta: e.metaKey }, e.text);
+			const taken = commands.key(keyPress(e, keys), e.text);
 			if (taken) { e.stopPropagation(); }
 		}}
 		onFocus={(e: NeonEvent): void => { setFocused(true); }}

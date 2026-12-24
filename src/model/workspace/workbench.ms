@@ -56,7 +56,7 @@ export class Workbench {
 	private closeArmed: string | null = null;
 	private closeArmedVersion: int32 = -1;
 
-	constructor(disk: Disk, events: BenchEvents) {
+	constructor(disk: Disk, events: BenchEvents, private saveKey: string) {
 		this.disk = disk;
 		this.events = events;
 	}
@@ -164,7 +164,7 @@ export class Workbench {
 		if (f.editor.isDirty() && !(this.closeArmed == key && this.closeArmedVersion == version)) {
 			this.closeArmed = key;
 			this.closeArmedVersion = version;
-			this.events.told(`${this.disk.shown(key)} has unsaved changes: ctrl+s saves them, closing again drops them`);
+			this.events.told(`${this.disk.shown(key)} has unsaved changes: ${this.saveKey} saves them, closing again drops them`);
 			return;
 		}
 		this.closeArmed = null;
@@ -296,7 +296,7 @@ when (testBuild) {
 		fake.put("b.ms", "bravo\n", "1");
 		fake.put("c.ms", "charlie\n", "1");
 		const heard = new Heard();
-		return [new Workbench(fake.disk(), heard.events()), fake, heard];
+		return [new Workbench(fake.disk(), heard.events(), "ctrl+s"), fake, heard];
 	}
 
 	function typed(file: OpenFile | null, text: string): void {
@@ -318,7 +318,7 @@ when (testBuild) {
 		const fake = new MemoryDisk();
 		fake.put("x.ms", "a\n\tb\n", "1");
 		fake.configs = [{ dir: "", text: "[*]\nindent_style = space\nindent_size = 2\ninsert_final_newline = false\n" }];
-		const w = new Workbench(fake.disk(), new Heard().events());
+		const w = new Workbench(fake.disk(), new Heard().events(), "ctrl+s");
 		const _o = w.open("x.ms");
 		const e = (w.active() as OpenFile).editor;
 		assert e.indent == "  " && !e.finalNewlineOnSave && e.lineComment == "// ";
@@ -405,7 +405,7 @@ when (testBuild) {
 
 	test "only the last twenty closed tabs are kept" {
 		const fake = new MemoryDisk();
-		const w = new Workbench(fake.disk(), new Heard().events());
+		const w = new Workbench(fake.disk(), new Heard().events(), "ctrl+s");
 		for (let i = 0; i < 25; i++) {
 			fake.put(`f${i}`, "", "1");
 			const _o = w.open(`f${i}`);

@@ -9,7 +9,7 @@ import { Expander } from "../../../../model/navigation/expand";
 import { Folds } from "../../../../model/navigation/folds";
 import { Palette } from "../../../../model/workspace/palette";
 import { Workspace, noWorkspace } from "../../../../model/workspace/workspace";
-import { KeyPress, completionKeymap, defaultKeymap, listKeymap, signatureKeymap } from "../../../../input/keymap";
+import { KeyPlatform, KeyPress, completionKeymap, defaultKeymap, listKeymap, signatureKeymap } from "../../../../input/keymap";
 import { Take, routed } from "../../../../input/keyRoute";
 import { Clip, Context, commands, insertText } from "../../../../commands/index";
 import { workspaceCommands } from "../../../../commands/workspaceCommands";
@@ -30,6 +30,7 @@ const LISTS = 0;
 // are not there: the palette does not list them and their keys are not taken.
 export interface CommandParts {
 	editor: Editor;
+	keys: KeyPlatform;
 	folds: Folds;
 	expander: Expander;
 	viewport: ViewportState;
@@ -73,7 +74,7 @@ export function createEditorCommands(parts: CommandParts): EditorCommands {
 	}
 	if (parts.save === null) { absent.push("save"); }
 	for (const name of absent) { table.delete(name); }
-	const keymap = defaultKeymap(absent);
+	const keymap = defaultKeymap(absent, parts.keys);
 	const listKeys = listKeymap();
 	const menuKeys = completionKeymap();
 	const signKeys = signatureKeymap(false);
@@ -280,6 +281,7 @@ when (testBuild) {
 		};
 		return {
 			editor,
+			keys: KeyPlatform.Other,
 			folds,
 			expander: new Expander(null),
 			viewport,

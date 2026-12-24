@@ -20,7 +20,9 @@ when (testBuild) {
 	import { NeonEvent, neonEvent } from "../../../neon/src/render/event";
 	import { Style } from "../../../neon/src/render/style";
 	import { View } from "../../../neon/src/components/primitives";
+	import { KeyPlatform } from "../input/keymap";
 	import { textsIn } from "./components/ui/testing";
+	import { KeysContext } from "./keys";
 	import { Clip, DEFAULT_LOOK, Document, Editor, EmbeddedPane, Look, Severity, Syntax, Tone, OnDisk, editorFor, onDisk, reloaded, syntaxFor, textToSave } from "./index";
 
 	const NO_CLIP: Clip = { write: (text: string): void => {}, read: (done: (text: string) => void): void => {} };
@@ -32,12 +34,14 @@ when (testBuild) {
 		readonly heard: string[] = [];
 		focused: MockNode | null = null;
 
-		constructor(panes: NeonNode, private width: float64 = 700) {
+		constructor(panes: NeonNode, private width: float64 = 700, keys: KeyPlatform = KeyPlatform.Other) {
 			const host: Host = {
 				...mockHost(),
 				focus: (node: HostNode, on: boolean): void => { this.focus(node as unknown as MockNode); },
 			};
-			render(<View onKeyDown={(e: NeonEvent): void => { this.heard.push(chordOf(e)); }}>{panes}</View>, host, this.root as unknown as HostNode);
+			render(<KeysContext value={keys}>
+				<View onKeyDown={(e: NeonEvent): void => { this.heard.push(chordOf(e)); }}>{panes}</View>
+			</KeysContext>, host, this.root as unknown as HostNode);
 			flush();
 			this.layOutAll();
 		}
@@ -182,6 +186,44 @@ when (testBuild) {
 		assert !editor.isDirty() && w.texts(0).includes("xab");
 		w.press("ctrl+z");
 		assert editor.doc.text() == "xab  \ncd";
+	}
+
+	function onMac(pane: NeonNode): EmbedderWindow { return new EmbedderWindow(pane, 700, KeyPlatform.Apple); }
+
+	test "on a Mac the pane edits with command, option and the text system's control chords, at every cursor" {
+		const editor = editorFor("a.txt", "one two\nsix ten\n");
+		let clip = "";
+		const w = onMac(<EmbeddedPane editor={editor} path="a.txt" clip={{
+			write: (text: string): void => { clip = text; },
+			read: (done: (text: string) => void): void => { done(clip); },
+		}} />);
+		const first = (chords: string[]): string => {
+			for (const chord of chords) { w.press(chord); }
+			return editor.doc.text();
+		};
+		assert first(["alt+meta+ArrowDown", "meta+ArrowRight", "alt+Backspace"]) == "one \nsix \n";
+		assert first(["meta+z"]) == "one two\nsix ten\n" && first(["shift+meta+z"]) == "one \nsix \n";
+		assert first(["ctrl+a", "ctrl+d", "ctrl+e", "ctrl+h"]) == "ne\nix\n";
+		assert first(["meta+Backspace"]) == "\n\n" && first(["meta+z", "Escape", "meta+ArrowUp", "shift+alt+ArrowRight"]) == "ne\nix\n";
+		assert first(["meta+c", "meta+ArrowDown", "meta+v"]) == "ne\nix\nne" && first(["meta+a", "meta+x"]) == "" && clip == "ne\nix\nne";
+		assert w.heard.length == 0;
+	}
+
+	test "on a Mac a pane with no workspace or save leaves their command chords to the window, and typed option characters are text" {
+		const editor = editorFor("a.txt", "ab\n");
+		const w = onMac(<EmbeddedPane editor={editor} path="a.txt" clip={NO_CLIP} />);
+		const theirs = ["meta+p", "meta+t", "meta+w", "alt+meta+w", "meta+s", "ctrl+Tab", "ctrl+1", "shift+meta+]", "shift+meta+f", "meta+j", "ctrl+c"];
+		for (const chord of theirs) { w.press(chord); }
+		assert w.heard.join(",") == theirs.join(",") && editor.doc.version() == 0;
+		w.press("alt+Ω", "Ω");
+		assert editor.doc.text() == "Ωab\n" && w.heard.length == theirs.length;
+	}
+
+	test "on a Mac the palette writes a command's key as the menus do" {
+		const w = onMac(<EmbeddedPane editor={editorFor("a.txt", "ab\n")} path="a.txt" clip={NO_CLIP} />);
+		w.press("shift+meta+p");
+		w.search("skip to next");
+		assert w.texts(0).some((t: string): boolean => t.startsWith("skip to next occurrence") && t.endsWith("⌘K ⌘D"));
 	}
 
 	const LIGHT: Look = {

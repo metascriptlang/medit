@@ -27,7 +27,8 @@ export function printable(text: string): boolean {
 }
 
 // The first active layer bound to the key runs it, unless the default keymap is in the middle of
-// a chord; else the default keymap runs it, or the key's printable text is inserted.
+// a chord; else the default keymap runs it, or the key's printable text is inserted, unless command
+// is held.
 export function routed(layers: Layer[], main: Keymap, key: KeyPress, text: string): Route {
 	const passed: int32[] = [];
 	if (main.pendingChords() == "") {
@@ -40,7 +41,7 @@ export function routed(layers: Layer[], main: Keymap, key: KeyPress, text: strin
 	}
 	const r = main.feed(key);
 	if (r.outcome == Outcome.Run) { return { take: Take.Run, command: r.command, by: -1, passed }; }
-	if (r.outcome == Outcome.Unbound && printable(text)) { return { take: Take.Insert, command: "", by: -1, passed }; }
+	if (r.outcome == Outcome.Unbound && !key.meta && printable(text)) { return { take: Take.Insert, command: "", by: -1, passed }; }
 	return { take: Take.Nothing, command: "", by: -1, passed };
 }
 
@@ -65,6 +66,7 @@ when (testBuild) {
 		assert tab.take == Take.Run && tab.command != "completionNext" && tab.by == -1 && tab.passed.length == 0;
 		const typed = routed(layers, defaultKeymap(), key("x", false), "x");
 		assert typed.take == Take.Insert;
+		assert routed(layers, defaultKeymap(), { ...key("j", false), meta: true }, "j").take == Take.Nothing;
 		assert routed(layers, defaultKeymap(), key("F24", false), "").take == Take.Nothing;
 		assert !printable("\u007f") && !printable("") && printable("é");
 	}

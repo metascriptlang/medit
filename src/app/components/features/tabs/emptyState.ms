@@ -8,12 +8,11 @@ import { View, ViewHandle } from "../../../../../../neon/src/components/primitiv
 import { Outcome, defaultKeymap } from "../../../../input/keymap";
 import { workspaceCommands } from "../../../../commands/workspaceCommands";
 import { cellsOf } from "../../../../view/cells";
+import { keyPress, useKeys } from "../../../keys";
 import { CARET, MUTED } from "../../../theme";
 import { useWorkspace } from "../../../services/workspace";
 import { LineRow } from "../../content/lineRow";
 import { useGrid } from "../../ui/grid";
-
-const HINT = "ctrl+p opens a file · ctrl+shift+t reopens the last one closed";
 
 // What shows while no tab is open: how to open one, the last message told since, and the keys of
 // the workspace commands, which need no editor.
@@ -22,7 +21,10 @@ export function EmptyState(props: {
 	focusAsked: Accessor<int32>;
 }): NeonNode {
 	const workspace = useWorkspace();
-	const keymap = defaultKeymap();
+	const keys = useKeys();
+	const keymap = defaultKeymap([], keys);
+	const labels = keymap.labels();
+	const hint = `${labels.get("quickOpen")} opens a file · ${labels.get("reopenClosedTab")} reopens the last one closed`;
 	const commands = workspaceCommands();
 	const grid = useGrid();
 	const [told, setTold] = createSignal<string>("");
@@ -42,7 +44,7 @@ export function EmptyState(props: {
 		},
 	);
 	const key = (e: NeonEvent): void => {
-		const r = keymap.feed({ key: e.key, ctrl: e.ctrlKey, alt: e.altKey, shift: e.shiftKey, meta: e.metaKey });
+		const r = keymap.feed(keyPress(e, keys));
 		if (r.outcome != Outcome.Run) { return; }
 		const run = commands.get(r.command);
 		if (run !== undefined) { run(workspace); }
@@ -59,8 +61,8 @@ export function EmptyState(props: {
 		}}
 		onKeyDown={key}
 	>
-		<View style={{ width: cellsOf(HINT) * grid().cellWidth, maxWidth: "100%" }}>
-			<LineRow row={{ spans: [{ text: HINT, style: { color: MUTED } }] }} />
+		<View style={{ width: cellsOf(hint) * grid().cellWidth, maxWidth: "100%" }}>
+			<LineRow row={{ spans: [{ text: hint, style: { color: MUTED } }] }} />
 		</View>
 		<Show when={told().byteLength > 0}>
 			<View style={{ width: cellsOf(told()) * grid().cellWidth, maxWidth: "100%" }}>
@@ -76,7 +78,11 @@ when (testBuild) {
 	import { Host, HostNode, MockNode, fireEventWith, mockHost } from "../../../../../../neon/src/render/host";
 	import { Workspace, noWorkspace } from "../../../../model/workspace/workspace";
 	import { WorkspaceContext } from "../../../services/workspace";
-	import { mountedOn, textsIn } from "../../ui/testing";
+	import { KeyPlatform } from "../../../../input/keymap";
+	import { KeysContext } from "../../../keys";
+	import { mounted, mountedOn, textsIn } from "../../ui/testing";
+
+	const HINT = "ctrl+p opens a file · ctrl+shift+t reopens the last one closed";
 
 	function press(key: string, ctrl: boolean, shift: boolean): NeonEvent {
 		return { ...neonEvent("keydown"), key, ctrlKey: ctrl, shiftKey: shift };
@@ -111,5 +117,24 @@ when (testBuild) {
 		ask(1);
 		flush();
 		assert focused == 2;
+	}
+
+	test "on a Mac the empty state names and takes the Mac's keys" {
+		const calls: string[] = [];
+		const workspace: Workspace = {
+			...noWorkspace(),
+			quickOpen: (): void => { calls.push("quickOpen"); },
+			activateTab: (index: int32): void => { calls.push(`activateTab ${index}`); },
+		};
+		const root = mounted(<KeysContext value={KeyPlatform.Apple}><WorkspaceContext value={workspace}>
+			<EmptyState notice={""} focusAsked={0} />
+		</WorkspaceContext></KeysContext>);
+		assert textsIn(root).join("|") == "⌘P opens a file · ⇧⌘T reopens the last one closed";
+		const area = root.children[0] as MockNode;
+		const commandP: NeonEvent = { ...neonEvent("keydown"), key: "p", metaKey: true };
+		fireEventWith(area, "onKeyDown", commandP);
+		fireEventWith(area, "onKeyDown", press("2", true, false));
+		fireEventWith(area, "onKeyDown", press("p", true, false));
+		assert calls.join(",") == "quickOpen,activateTab 1";
 	}
 }

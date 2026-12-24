@@ -34,7 +34,7 @@ export function paletteOf(
 	for (const name of table.keys()) {
 		if (!hidden.has(name)) { names.push(name); }
 	}
-	return new Palette(names, keymap.firstKeys(), changed);
+	return new Palette(names, keymap.labels(), changed);
 }
 
 export function paletteColumns(palette: Palette): int32 {

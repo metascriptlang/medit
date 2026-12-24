@@ -195,7 +195,9 @@ when (testBuild) {
 	import { Clip } from "../commands/index";
 	import { MemoryDisk } from "../model/workspace/testing";
 	import { VEvent } from "../../../neon/src/render/node";
+	import { KeyPlatform } from "../input/keymap";
 	import { textsIn } from "./components/ui/testing";
+	import { KeysContext } from "./keys";
 
 	const NO_CLIP: Clip = { write: (text: string): void => {}, read: (done: (text: string) => void): void => {} };
 
@@ -215,7 +217,7 @@ when (testBuild) {
 		const platform: Platform = { disk: fake.disk(), clip: NO_CLIP, fail: (m: string): void => {}, link: null, rootUri: null, processId: null };
 		const root = mockNode("root");
 		const app: NeonNode = (host: Host, parent: HostNode, before: HostNode | null): void => { App(platform, null)(host, parent, before); };
-		const dispose = render(app, mockHost(), root as unknown as HostNode);
+		const dispose = render(<KeysContext value={KeyPlatform.Other}>{app}</KeysContext>, mockHost(), root as unknown as HostNode);
 		flush();
 		const hinted = (): boolean => textsIn(root).some((t: string): boolean => t.startsWith("ctrl+p opens a file"));
 		assert hinted() && handling(root, "onChangeText") === null;
