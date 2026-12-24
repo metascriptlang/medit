@@ -459,9 +459,11 @@ test "rope queries agree with a plain string after edits" {
 test "a kept root still reads the text from before an edit" {
 	const text = sampleText(9, 50000);
 	const before = rootOf(leavesOf(text, false));
-	const after = rootOf(replaced(before, 100, 40000, "x"));
+	const from = boundaryAt(text, 100);
+	const to = boundaryAt(text, 40000);
+	const after = rootOf(replaced(before, from, to, "x"));
 	assert textOf(before) == text;
-	assert after.bytes == text.byteLength - 39900 + 1;
+	assert after.bytes == text.byteLength - (to - from) + 1;
 }
 
 test "deleting everything leaves one empty leaf" {
