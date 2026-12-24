@@ -1,7 +1,7 @@
 import { Anchor, Bias } from "../core/document";
-import { Editor } from "../core/editor";
+import { Editor, Placed } from "../core/editor";
 import { MenuMove, moved } from "../lists/menu";
-import { Selections, end, primaryRange, single, start } from "../core/selection";
+import { end, primaryRange, single, start } from "../core/selection";
 
 export struct Place {
 	uri: string;
@@ -75,7 +75,7 @@ export class References {
 	private away: (p: Place) => string | null;
 	private jump: (from: int32, to: int32) => void;
 	private held: Held[] = [];
-	private origin: Selections | null = null;
+	private origin: Placed | null = null;
 	private asked: int32 = -1;
 	private seq: int32 = 0;
 
@@ -149,7 +149,7 @@ export class References {
 
 	dismiss(): void {
 		if (!this.shown()) { return; }
-		if (this.origin !== null) { this.editor.select(this.origin as Selections); }
+		if (this.origin !== null) { this.editor.returnTo(this.origin as Placed); }
 		this.close();
 	}
 
@@ -182,7 +182,7 @@ export class References {
 			from: doc.anchor((p.here as [int32, int32])[0], Bias.Left),
 			to: doc.anchor((p.here as [int32, int32])[1], Bias.Right),
 		});
-		this.origin = this.editor.selections;
+		this.origin = this.editor.placed();
 		this.selected = 0;
 		for (let i = (list.length as int32) - 1; i >= 0; i--) {
 			if (covers(list[i])) { this.selected = i; }
@@ -213,6 +213,7 @@ export class References {
 
 when (testBuild) {
 	import { Document } from "../core/document";
+	import { reloaded } from "../editing/reload";
 
 	class Fake {
 		asks: int32[] = [];
@@ -307,5 +308,22 @@ when (testBuild) {
 		fake.refuses = true;
 		refs.find(Seek.Implementations);
 		assert notes[2] == "the server finds no implementations";
+	}
+
+	test "dismissing the list after the file changed puts the cursor back on its text, or keeps it inside a shorter file" {
+		const [e, fake, refs, _n] = finding("ab + ab + ab");
+		e.select(single(11));
+		refs.find();
+		fake.answers[0]([at(0, 2), at(5, 7), at(10, 12)]);
+		refs.move(MenuMove.First);
+		new Editor(e.doc).replaceSelections("1 + ");
+		refs.dismiss();
+		assert e.selections.primaryRange().head == 15;
+		refs.find();
+		fake.answers[1]([at(4, 6), at(9, 11), at(14, 16)]);
+		refs.move(MenuMove.First);
+		reloaded(e, "ab");
+		refs.dismiss();
+		assert !refs.shown() && e.selections.primaryRange().head <= 2;
 	}
 }

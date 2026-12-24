@@ -1,6 +1,7 @@
-import { Editor } from "../core/editor";
+import { Bias } from "../core/document";
+import { Editor, Placed } from "../core/editor";
 import { MenuMove, moved } from "../lists/menu";
-import { Selections, primaryRange, single } from "../core/selection";
+import { primaryRange, single } from "../core/selection";
 import { FuzzyMatch, fuzzyMatch } from "../../text/fuzzy";
 
 export struct OutlineItem {
@@ -41,7 +42,7 @@ export class Outline {
 	private items: OutlineItem[] = [];
 	private parents: int32[] = [];
 	private listed: OutlineRow[] = [];
-	private origin: Selections | null = null;
+	private origin: Placed | null = null;
 	private asked: int32 = -1;
 	private seq: int32 = 0;
 
@@ -99,7 +100,7 @@ export class Outline {
 
 	dismiss(): void {
 		if (!this.shown()) { return; }
-		this.editor.select(this.origin as Selections);
+		this.editor.returnTo(this.origin as Placed);
 		this.close();
 	}
 
@@ -116,7 +117,7 @@ export class Outline {
 			this.parents.push(open.length > 0 ? open[open.length - 1] : -1);
 			open.push(i);
 		}
-		this.origin = this.editor.selections;
+		this.origin = this.editor.placed();
 		this.filter("");
 		this.changed();
 	}
@@ -132,7 +133,7 @@ export class Outline {
 		this.selected = 0;
 		const n = this.items.length as int32;
 		if (atoms.length == 0) {
-			const head = (this.origin as Selections).primaryRange().head;
+			const head = (this.origin as Placed).selections.primaryRange().head;
 			let deepest = -1;
 			for (let i = 0; i < n; i++) {
 				const it = this.items[i];
@@ -140,7 +141,7 @@ export class Outline {
 				if (it.from <= head && head < it.to && (deepest < 0 || it.depth > this.items[deepest].depth)) { deepest = i; }
 			}
 			this.selected = Math.max(0, deepest);
-			this.editor.select(this.origin as Selections);
+			this.editor.returnTo(this.origin as Placed);
 			return;
 		}
 		const kept: boolean[] = [];
@@ -190,7 +191,9 @@ export class Outline {
 	}
 
 	private preview(): void {
-		this.editor.select(single(this.items[this.listed[this.selected].index].from));
+		const from = this.items[this.listed[this.selected].index].from;
+		const at = this.editor.doc.offsetSince((this.origin as Placed).version, from, Bias.Left);
+		if (at !== null) { this.editor.select(single(at as int32)); }
 	}
 
 	close(): void {
@@ -211,6 +214,7 @@ export class Outline {
 
 when (testBuild) {
 	import { Document } from "../core/document";
+	import { reloaded } from "../editing/reload";
 
 	class Fake {
 		answers: Array<(found: OutlineItem[] | null) => void> = [];
@@ -282,5 +286,22 @@ when (testBuild) {
 		outline.search("area");
 		outline.confirm();
 		assert !outline.shown() && e.selections.primaryRange().head == 15;
+	}
+
+	test "while the outline is open the file may change: moving goes to where a symbol is now, and dismissing to where the cursor was" {
+		const [e, fake, outline, _n] = outlining(SOURCE);
+		const other = new Editor(e.doc);
+		e.select(single(28));
+		outline.open();
+		fake.answers[0](SYMBOLS);
+		other.replaceSelections("// two\n");
+		outline.move(MenuMove.Next);
+		assert e.selections.primaryRange().head == 45;
+		outline.search("");
+		assert outline.selected == 2 && e.selections.primaryRange().head == 35;
+		reloaded(other, "short\n");
+		outline.move(MenuMove.Last);
+		outline.dismiss();
+		assert !outline.shown() && e.doc.text() == "short\n" && e.selections.primaryRange().head <= 6;
 	}
 }

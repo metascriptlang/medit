@@ -14,7 +14,7 @@ import {
 
 const SELECTION_HISTORY: int32 = 1024;
 
-struct Placed {
+export struct Placed {
 	selections: Selections;
 	oldest: int32;
 	version: int32;
@@ -145,8 +145,24 @@ export class Editor {
 	undoSelection(): boolean { return this.travelPlaces(this.placedBefore, this.placedAfter); }
 	redoSelection(): boolean { return this.travelPlaces(this.placedAfter, this.placedBefore); }
 
-	private placed(): Placed {
+	placed(): Placed {
 		return { selections: this.selections, oldest: this.oldest, version: this.doc.version() };
+	}
+
+	private placedNow(p: Placed): Selections | null {
+		const ranges: Sel[] = [];
+		for (const s of p.selections.ranges) {
+			const anchor = this.doc.offsetSince(p.version, s.anchor, Bias.Left);
+			const head = this.doc.offsetSince(p.version, s.head, Bias.Left);
+			if (anchor === null || head === null) { return null; }
+			ranges.push({ anchor: anchor as int32, head: head as int32, goal: s.goal });
+		}
+		return { ranges, primary: p.selections.primary };
+	}
+
+	returnTo(p: Placed): void {
+		const back = this.placedNow(p);
+		if (back !== null) { this.select(back as Selections); }
 	}
 
 	private place(ref stack: Vec<Placed>, p: Placed): void {
@@ -163,16 +179,9 @@ export class Editor {
 		this.doc.history.refuseOpen("undoSelection");
 		while (from.length > 0) {
 			const p = from.pop();
-			const ranges: Sel[] = [];
-			for (const s of p.selections.ranges) {
-				const anchor = this.doc.offsetSince(p.version, s.anchor, Bias.Left);
-				const head = this.doc.offsetSince(p.version, s.head, Bias.Left);
-				if (anchor === null || head === null) { break; }
-				ranges.push({ anchor: anchor as int32, head: head as int32, goal: s.goal });
-			}
-			if (ranges.length < p.selections.ranges.length) { continue; }
-			const mapped: Selections = { ranges, primary: p.selections.primary };
-			const [kept, oldest] = mapped.normalizedKeeping(p.oldest);
+			const moved = this.placedNow(p);
+			if (moved === null) { continue; }
+			const [kept, oldest] = (moved as Selections).normalizedKeeping(p.oldest);
 			if (kept.sameSelections(this.selections)) { continue; }
 			this.place(into, this.placed());
 			this.selections = kept;
