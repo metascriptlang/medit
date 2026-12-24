@@ -60,7 +60,26 @@ const BOM = Buffer.from([0xef, 0xbb, 0xbf]);
 
 const isTrail = (b) => (b & 0xc0) === 0x80;
 const isWordByte = (b) => b === 0x5f || (b >= 0x30 && b <= 0x39) || (b >= 0x41 && b <= 0x5a) || (b >= 0x61 && b <= 0x7a) || b >= 0x80;
-const folded = (bytes) => bytes.map((b) => (b >= 0x41 && b <= 0x5a ? b + 0x20 : b));
+const asciiFolded = (bytes) => bytes.map((b) => (b >= 0x41 && b <= 0x5a ? b + 0x20 : b));
+const lowerCased = (bytes) => Buffer.from(bytes.toString("utf8").toLowerCase().replaceAll("ς", "σ"), "utf8");
+const sameBoundaries = (a, b) => a.length === b.length && a.every((byte, i) => isTrail(byte) === isTrail(b[i]));
+
+function folded(bytes) {
+	const lower = lowerCased(bytes);
+	if (sameBoundaries(bytes, lower)) return lower;
+	const out = [];
+	for (let from = 0, to; from < bytes.length; from = to) {
+		const ascii = bytes[from] < 0x80;
+		to = from + 1;
+		while (to < bytes.length && (ascii ? bytes[to] < 0x80 : isTrail(bytes[to]))) to += 1;
+		const own = bytes.subarray(from, to);
+		const ownLower = lowerCased(own);
+		out.push(ownLower.length === own.length ? ownLower : own);
+	}
+	return Buffer.concat(out);
+}
+
+const foldOf = (needle) => (needle.every((b) => b < 0x80) ? asciiFolded : folded);
 
 export function documentBytes(raw) {
 	const body = raw.subarray(0, 3).equals(BOM) ? raw.subarray(3) : raw;
@@ -82,11 +101,11 @@ function hitOn(lineNumber, line, from, to) {
 
 export function needleOf(text, caseSensitive) {
 	const typed = Buffer.from(text, "utf8");
-	return caseSensitive ? typed : folded(typed);
+	return caseSensitive ? typed : foldOf(typed)(typed);
 }
 
 export function hitsIn(bytes, needle, fold, wholeWord, room) {
-	const haystack = fold ? folded(bytes) : bytes;
+	const haystack = fold ? foldOf(needle)(bytes) : bytes;
 	const word = (at) => at >= 0 && at < bytes.length && isWordByte(bytes[at]);
 	const n = needle.length;
 	const hits = [];

@@ -65,7 +65,7 @@
 			]
 		},
 		{
-			"name": "ignoring case folds ASCII letters only",
+			"name": "ignoring case matches an ASCII word in any case",
 			"text": "Foo foo FOO Éa éa",
 			"query": "foo",
 			"caseSensitive": false,
@@ -97,7 +97,7 @@
 			]
 		},
 		{
-			"name": "ignoring case leaves non-ASCII letters to match their own case",
+			"name": "ignoring case matches letters outside ASCII in either case",
 			"text": "Éa éa ÉA",
 			"query": "éa",
 			"caseSensitive": false,
@@ -107,9 +107,265 @@
 			"hits": [
 				{
 					"line": 0,
+					"from": 0,
+					"to": 3,
+					"text": "Éa éa ÉA",
+					"textFrom": 0
+				},
+				{
+					"line": 0,
 					"from": 4,
 					"to": 7,
 					"text": "Éa éa ÉA",
+					"textFrom": 0
+				},
+				{
+					"line": 0,
+					"from": 8,
+					"to": 11,
+					"text": "Éa éa ÉA",
+					"textFrom": 0
+				}
+			]
+		},
+		{
+			"name": "ignoring case matches a capital query to small letters",
+			"text": "ĐỆ quy đệ quy Đệ",
+			"query": "ĐỆ",
+			"caseSensitive": false,
+			"wholeWord": false,
+			"room": 100,
+			"cut": false,
+			"hits": [
+				{
+					"line": 0,
+					"from": 0,
+					"to": 5,
+					"text": "ĐỆ quy đệ quy Đệ",
+					"textFrom": 0
+				},
+				{
+					"line": 0,
+					"from": 10,
+					"to": 15,
+					"text": "ĐỆ quy đệ quy Đệ",
+					"textFrom": 0
+				},
+				{
+					"line": 0,
+					"from": 20,
+					"to": 25,
+					"text": "ĐỆ quy đệ quy Đệ",
+					"textFrom": 0
+				}
+			]
+		},
+		{
+			"name": "a letter whose other case takes more or fewer bytes keeps the offsets after it",
+			"text": "İ é K É ẞ é Ⱥ É",
+			"query": "é",
+			"caseSensitive": false,
+			"wholeWord": false,
+			"room": 100,
+			"cut": false,
+			"hits": [
+				{
+					"line": 0,
+					"from": 3,
+					"to": 5,
+					"text": "İ é K É ẞ é Ⱥ É",
+					"textFrom": 0
+				},
+				{
+					"line": 0,
+					"from": 10,
+					"to": 12,
+					"text": "İ é K É ẞ é Ⱥ É",
+					"textFrom": 0
+				},
+				{
+					"line": 0,
+					"from": 17,
+					"to": 19,
+					"text": "İ é K É ẞ é Ⱥ É",
+					"textFrom": 0
+				},
+				{
+					"line": 0,
+					"from": 23,
+					"to": 25,
+					"text": "İ é K É ẞ é Ⱥ É",
+					"textFrom": 0
+				}
+			]
+		},
+		{
+			"name": "letters whose changes of length add up to none keep the offsets after them",
+			"text": "KȺȺ É é",
+			"query": "é",
+			"caseSensitive": false,
+			"wholeWord": false,
+			"room": 100,
+			"cut": false,
+			"hits": [
+				{
+					"line": 0,
+					"from": 8,
+					"to": 10,
+					"text": "KȺȺ É é",
+					"textFrom": 0
+				},
+				{
+					"line": 0,
+					"from": 11,
+					"to": 13,
+					"text": "KȺȺ É é",
+					"textFrom": 0
+				}
+			]
+		},
+		{
+			"name": "a letter whose other case takes more or fewer bytes matches only its own case",
+			"text": "ẞ ß STRAẞE straße",
+			"query": "ß",
+			"caseSensitive": false,
+			"wholeWord": false,
+			"room": 100,
+			"cut": false,
+			"hits": [
+				{
+					"line": 0,
+					"from": 4,
+					"to": 6,
+					"text": "ẞ ß STRAẞE straße",
+					"textFrom": 0
+				},
+				{
+					"line": 0,
+					"from": 20,
+					"to": 22,
+					"text": "ẞ ß STRAẞE straße",
+					"textFrom": 0
+				}
+			]
+		},
+		{
+			"name": "an ASCII query leaves out the Kelvin sign, whose small letter is ASCII",
+			"text": "K k K",
+			"query": "k",
+			"caseSensitive": false,
+			"wholeWord": false,
+			"room": 100,
+			"cut": false,
+			"hits": [
+				{
+					"line": 0,
+					"from": 4,
+					"to": 5,
+					"text": "K k K",
+					"textFrom": 0
+				},
+				{
+					"line": 0,
+					"from": 6,
+					"to": 7,
+					"text": "K k K",
+					"textFrom": 0
+				}
+			]
+		},
+		{
+			"name": "ignoring case takes the capital, small and final sigma as one letter",
+			"text": "ΟΔΟΣ οδος οδοσ",
+			"query": "ΟΔΟΣ",
+			"caseSensitive": false,
+			"wholeWord": false,
+			"room": 100,
+			"cut": false,
+			"hits": [
+				{
+					"line": 0,
+					"from": 0,
+					"to": 8,
+					"text": "ΟΔΟΣ οδος οδοσ",
+					"textFrom": 0
+				},
+				{
+					"line": 0,
+					"from": 9,
+					"to": 17,
+					"text": "ΟΔΟΣ οδος οδοσ",
+					"textFrom": 0
+				},
+				{
+					"line": 0,
+					"from": 18,
+					"to": 26,
+					"text": "ΟΔΟΣ οδος οδοσ",
+					"textFrom": 0
+				}
+			]
+		},
+		{
+			"name": "a sigma alone finds a sigma at the end of a word",
+			"text": "ΟΔΟΣ οδος οδοσ",
+			"query": "Σ",
+			"caseSensitive": false,
+			"wholeWord": false,
+			"room": 100,
+			"cut": false,
+			"hits": [
+				{
+					"line": 0,
+					"from": 6,
+					"to": 8,
+					"text": "ΟΔΟΣ οδος οδοσ",
+					"textFrom": 0
+				},
+				{
+					"line": 0,
+					"from": 15,
+					"to": 17,
+					"text": "ΟΔΟΣ οδος οδοσ",
+					"textFrom": 0
+				},
+				{
+					"line": 0,
+					"from": 24,
+					"to": 26,
+					"text": "ΟΔΟΣ οδος οδοσ",
+					"textFrom": 0
+				}
+			]
+		},
+		{
+			"name": "a whole word outside ASCII in any case",
+			"text": "Đ ĐĐ đ aĐ (đ)",
+			"query": "đ",
+			"caseSensitive": false,
+			"wholeWord": true,
+			"room": 100,
+			"cut": false,
+			"hits": [
+				{
+					"line": 0,
+					"from": 0,
+					"to": 2,
+					"text": "Đ ĐĐ đ aĐ (đ)",
+					"textFrom": 0
+				},
+				{
+					"line": 0,
+					"from": 8,
+					"to": 10,
+					"text": "Đ ĐĐ đ aĐ (đ)",
+					"textFrom": 0
+				},
+				{
+					"line": 0,
+					"from": 16,
+					"to": 18,
+					"text": "Đ ĐĐ đ aĐ (đ)",
 					"textFrom": 0
 				}
 			]

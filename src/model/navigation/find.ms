@@ -2,6 +2,7 @@ import { Bias, Document, Edit } from "../core/document";
 import { Editor, mapThrough } from "../core/editor";
 import { backToBoundary, forwardToBoundary, isWordByte } from "../core/motion";
 import { Sel, end, primaryRange, single, span, start } from "../core/selection";
+import { isTrail } from "../../text/clusters";
 import { Fold } from "./foldQueries";
 
 const WINDOW: int32 = 64 * 1024;
@@ -17,7 +18,7 @@ export struct Query {
 
 struct Pattern {
 	needle: string;
-	fold: boolean;
+	fold: (text: string) => string;
 	wholeWord: boolean;
 }
 
@@ -25,8 +26,8 @@ export function exact(text: string): Query {
 	return { text, caseSensitive: true, wholeWord: false };
 }
 
-// Parked: non-ASCII letters match only their own case until std maps code points,
-// ~/metascript/.inbox/compiler/2026-10-21-tolowercase-ascii-only.md
+function unfolded(text: string): string { return text; }
+
 function asciiFolded(text: string): string {
 	const bytes = text.asBytes();
 	const out: uint8[] = [];
@@ -37,16 +38,49 @@ function asciiFolded(text: string): string {
 	return out.asString();
 }
 
+function lowerCased(text: string): string {
+	return text.toLowerCase().replaceAll("ς", "σ");
+}
+
+function sameBoundaries(a: Readonly<Span<uint8>>, b: Readonly<Span<uint8>>): boolean {
+	if (a.length != b.length) { return false; }
+	for (let i = 0; i < a.length; i++) {
+		if (isTrail(a[i]) != isTrail(b[i])) { return false; }
+	}
+	return true;
+}
+
+function foldedByCharacter(text: string): string {
+	const bytes = text.asBytes();
+	let out = "";
+	let from = 0;
+	while (from < bytes.length) {
+		const ascii = bytes[from] < 0x80;
+		let to = from + 1;
+		while (to < bytes.length && (ascii ? bytes[to] < 0x80 : isTrail(bytes[to]))) { to += 1; }
+		const own = text.byteSlice(from, to);
+		const lower = lowerCased(own);
+		out += lower.byteLength == own.byteLength ? lower : own;
+		from = to;
+	}
+	return out;
+}
+
+function folded(text: string): string {
+	const lower = lowerCased(text);
+	return sameBoundaries(text.asBytes(), lower.asBytes()) ? lower : foldedByCharacter(text);
+}
+
 function patternOf(q: Query): Pattern {
 	if (q.text.byteLength == 0) { throw new Error("find: an empty needle matches everywhere"); }
-	const fold = !q.caseSensitive;
-	return { needle: fold ? asciiFolded(q.text) : q.text, fold, wholeWord: q.wholeWord };
+	const ascii = q.text.length == q.text.byteLength;
+	const fold = q.caseSensitive ? unfolded : ascii ? asciiFolded : folded;
+	return { needle: fold(q.text), fold, wholeWord: q.wholeWord };
 }
 
 function windowText(this doc: Document, from: int32, to: int32, p: Pattern): string {
 	const reach = Math.min(doc.length(), to + p.needle.byteLength - 1);
-	const text = doc.slice(from, doc.forwardToBoundary(reach));
-	return p.fold ? asciiFolded(text) : text;
+	return p.fold(doc.slice(from, doc.forwardToBoundary(reach)));
 }
 
 function isWordIn(this doc: Document, bytes: Readonly<Span<uint8>>, base: int32, at: int32): boolean {
@@ -142,7 +176,7 @@ export function isMatchAt(this doc: Document, q: Query, from: int32, to: int32):
 	const p = patternOf(q);
 	if (to - from != p.needle.byteLength) { return false; }
 	const text = doc.slice(from, to);
-	return (p.fold ? asciiFolded(text) : text) == p.needle && doc.accepts(p, text.asBytes(), from, from);
+	return p.fold(text) == p.needle && doc.accepts(p, text.asBytes(), from, from);
 }
 
 function selectAt(this e: Editor, q: Query, at: int32): boolean {
@@ -317,6 +351,22 @@ test "a search ignores ASCII case unless asked, keeping the match's own bytes" {
 	assert doc.allMatches(exact("hello")).length == 1;
 	assert doc.isMatchAt(loose, 12, 17);
 	assert !doc.isMatchAt(exact("hello"), 12, 17);
+}
+
+test "ignoring case, letters outside ASCII match and are replaced where they stand" {
+	const e = new Editor(new Document("ĐỆ quy \u212a đệ quy İ Đệ"));
+	const loose: Query = { text: "đỆ", caseSensitive: false, wholeWord: false };
+	assert e.doc.prevMatch(loose, e.doc.length()) == 27 && e.doc.isMatchAt(loose, 27, 32);
+	assert e.replaceAll(loose, "x") == 3;
+	assert e.doc.text() == "x quy \u212a x quy İ x";
+}
+
+test "ignoring case, a match across windows is found past letters whose other case takes other bytes" {
+	const doc = new Document("\u212aȺȺ" + "x".repeat(WINDOW - 11) + "ĐÍCH" + "İ".repeat(WINDOW / 2) + "đích");
+	const loose: Query = { text: "Đích", caseSensitive: false, wholeWord: false };
+	const hits = doc.allMatches(loose);
+	assert hits.length == 2 && hits[0] == WINDOW - 4 && hits[1] == doc.length() - 6;
+	assert doc.nextMatch(loose, WINDOW - 3) == hits[1] && doc.prevMatch(loose, hits[1]) == hits[0];
 }
 
 test "a whole-word search skips matches inside words and keeps looking" {
