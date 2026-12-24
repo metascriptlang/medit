@@ -28,9 +28,7 @@ export function documentationOf(v: JsonValue): string {
 // Plain text as markdown that shows it as written: its markup characters are escaped.
 export function plainMarkdown(text: string): string {
 	let out = "";
-	const n = text.byteLength as int32;
-	for (let k = 0; k < n; k++) {
-		const c = text.byteSlice(k, k + 1);
+	for (const c of text) {
 		if (MARKUP.includes(c)) { out += "\\"; }
 		out += c;
 	}
