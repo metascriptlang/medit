@@ -68,7 +68,7 @@ export class Client {
 	answer(method: string, handler: RequestHandler): void { this.answered.set(method, handler); }
 
 	receive(chunk: string): void {
-		const bodies = this.framer.feed(chunk);
+		const bodies = this.framer.feed(chunk.asBytes());
 		if (!bodies.ok) {
 			this.complain(bodies.error);
 			return;

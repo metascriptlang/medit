@@ -87,5 +87,19 @@ when (testBuild) {
 				started.stop();
 			}
 		}
+
+		test "a character cut between two reads keeps its bytes" {
+			const started = ServerProcess.start("/bin/sh -c \"printf 'h\\303'; sleep 0.3; printf '\\251'\"", "");
+			assert started !== null;
+			if (started !== null) {
+				const got: uint8[] = [];
+				const until = performance.now() + 5000;
+				while (got.length < 3 && performance.now() < until) {
+					for (const b of started.take().asBytes()) { got.push(b); }
+				}
+				assert got.asString() == "hé";
+				started.stop();
+			}
+		}
 	}
 }

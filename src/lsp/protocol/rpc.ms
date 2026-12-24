@@ -24,53 +24,58 @@ function lengthIn(headers: string): int32 {
 	return NO_LENGTH;
 }
 
+function headerEnd(bytes: Readonly<Span<uint8>>, from: int32): int32 {
+	const mark = HEADER_END.asBytes();
+	for (let k = from; k + mark.length <= bytes.length; k++) {
+		let same = 0;
+		while (same < mark.length && bytes[k + same] == mark[same]) { same += 1; }
+		if (same == mark.length) { return k; }
+	}
+	return -1;
+}
+
 export class Framer {
-	private held: string = "";
-	private pieces: string[] = [];
-	private piecesLength: int32 = 0;
+	private held: uint8[] = [];
 	private needed: int32 = 0;
 
-	feed(chunk: string): Result<string[], string> {
-		this.pieces.push(chunk);
-		this.piecesLength += chunk.byteLength;
+	feed(chunk: Readonly<Span<uint8>>): Result<string[], string> {
+		for (const b of chunk) { this.held.push(b); }
 		const bodies: string[] = [];
-		if (this.held.byteLength + this.piecesLength < this.needed) { return Result.ok(bodies); }
-		this.held = this.held + this.pieces.join("");
-		this.pieces = [];
-		this.piecesLength = 0;
+		if (this.held.length < this.needed) { return Result.ok(bodies); }
 		this.needed = 0;
 		let from = 0;
 		while (true) {
-			const end = this.held.byteIndexOf(HEADER_END, from);
+			const end = headerEnd(this.held, from);
 			if (end < 0) { break; }
-			const headers = this.held.byteSlice(from, end);
+			const headers = this.held[from..end].asString();
 			const length = lengthIn(headers);
 			if (length == NO_LENGTH) {
-				this.held = "";
+				this.held = [];
 				return Result.err(`a message header has no Content-Length: ${headers}`);
 			}
 			const start = end + HEADER_END.byteLength;
-			if (start + length > this.held.byteLength) {
+			if (start + length > this.held.length) {
 				this.needed = start + length - from;
 				break;
 			}
-			bodies.push(this.held.byteSlice(start, start + length));
+			bodies.push(this.held[start..start + length].asString());
 			from = start + length;
 		}
-		this.held = this.held.byteSlice(from, this.held.byteLength);
+		this.held = this.held.slice(from, this.held.length);
 		return Result.ok(bodies);
 	}
 }
 
 test "a framed body comes back whole however its bytes arrive" {
 	const body = "{\"jsonrpc\":\"2.0\",\"method\":\"x\",\"params\":\"héllo\"}";
-	const wire = framed(body) + framed("{}");
-	assert wire.startsWith(`Content-Length: ${body.byteLength}\r\n\r\n`);
-	for (const step of [1, 3, 7, wire.byteLength]) {
+	const sent = framed(body) + framed("{}");
+	assert sent.startsWith(`Content-Length: ${body.byteLength}\r\n\r\n`);
+	const wire = sent.asBytes();
+	for (const step of [1, 3, 7, wire.length as int32]) {
 		const f = new Framer();
 		const got: string[] = [];
-		for (let k = 0; k < wire.byteLength; k += step) {
-			const r = f.feed(wire.byteSlice(k, Math.min(k + step, wire.byteLength)));
+		for (let k = 0; k < wire.length; k += step) {
+			const r = f.feed(wire[k..Math.min(k + step, wire.length as int32)]);
 			assert r.ok;
 			if (r.ok) { for (const b of r.value) { got.push(b); } }
 		}
@@ -80,8 +85,8 @@ test "a framed body comes back whole however its bytes arrive" {
 
 test "other headers ride beside the length in any case, and a missing length is an error" {
 	const f = new Framer();
-	const r = f.feed("Content-Type: application/vscode-jsonrpc\r\ncontent-length: 2\r\n\r\n{}");
+	const r = f.feed("Content-Type: application/vscode-jsonrpc\r\ncontent-length: 2\r\n\r\n{}".asBytes());
 	assert r.ok;
 	if (r.ok) { assert r.value.length == 1 && r.value[0] == "{}"; }
-	assert !new Framer().feed("Content-Type: x\r\n\r\n{}").ok;
+	assert !new Framer().feed("Content-Type: x\r\n\r\n{}".asBytes()).ok;
 }
