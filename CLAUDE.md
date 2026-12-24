@@ -26,8 +26,20 @@ usual.
   A command table is tested through a recording `Context` (`src/commands/testing.ms`), and every
   component file has at least one mount test on Neon's mock host.
 - Every document change goes through one choke point (the document's splice), which returns the
-  inverse edit, bumps the version and maps anchors and selections. Undo, the edit log and later
+  inverse edit, bumps the version and maps anchors. Undo, the edit log and later
   LSP sync hang off it; a second write path desynchronises all three.
+- A document owns its undo steps, the step it was saved at and its one open transaction
+  (`src/model/core/history.ms`); an `Editor` is one view of it, with its own cursors, and a document
+  may have several. Undo in any of them takes back the document's newest edit and puts the cursors
+  where the edit was made, so its pane shows what changed. An edit made away from its editor's cursors
+  (`awayFromCursors`: a reload, a rename, a format, a save's clean-up) has no such place, so undoing it in
+  another editor leaves that one's cursors on their text. When a transaction ends, the other editors move
+  their cursors by its own edits, because the edit log keeps only `LOG_SIZE` of them, and then every
+  editor's watchers run.
+- Keep a place in the text from one call to the next as an anchor, or as an offset with the version it
+  was read at (`placed`, `offsetSince`), never as a bare offset or line, because another view, the disk
+  or a server may edit in between. A pane's scroll is the anchor of its top row, so the text on screen
+  stays put when lines come in above. A pane releases its anchors when it closes: the document outlives it.
 - Offsets are UTF-8 bytes. MetaScript's UTF-16 string calls (`length`, `slice`, `charCodeAt`)
   walk the string on non-ASCII text, while the byte tier (`byteAt`, `byteSlice`, `byteLength`) does
   not, so the rope and every model API index by byte; UTF-16, which LSP speaks, is converted at
@@ -106,12 +118,30 @@ export function SourcePane(path: string, text: string, clip: Clip): NeonNode {
   `neon: "file:../neon"` (or `pulse`, which Neon imports). The parser's C comes with the import.
 - `watchText` calls once per transaction, undo or redo, after the edit, with the cursors and
   `isDirty()` in place. Edit through the `Editor` (`replaceSelections`, or `begin`, `change`, `end`),
-  never `doc.splice`, which neither undoes nor is heard. A `Document` has one `Editor`: a second one keeps
-  its own undo steps, whose offsets the first one's edits move, and its undo then cuts the wrong text.
+  never `doc.splice`, which neither undoes nor is heard.
+- For several panes on one file, keep the editor `editorFor` gives for as long as the file is open,
+  mounted or not, and give each pane one of its own that closes with it:
+
+  ```ms
+  function pane(file: Editor, path: string, clip: Clip, syntax: Syntax | null): NeonNode {
+  	const editor = editorBeside(file);
+  	onCleanup((): void => { editor.close(); });
+  	return <EmbeddedPane editor={editor} path={path} clip={clip} syntax={syntax} />;
+  }
+  ```
+
+  They share the text, the undo steps and the saved state, and each has its own cursors, scroll and
+  folds. Undo in any pane, or on `file`, takes back the file's newest edit, also one of a pane closed
+  since, and the text and its history outlast the last pane. Hear, save and reload the file through
+  `file` alone. Panes close in any order; an edit through a closed editor throws, and so does one while
+  another editor's transaction is open.
+- The panes of a file share one `syntax`, closed with the file, because each parser parses every
+  keystroke again: with two panes on 490 KB of source it took 119 ms shared and 240 ms with one each
+  (`syntax.ms` alone, release, a loaded Mac, 2026-12-24).
 - When the file changes on disk, `onDisk(stampWas, stampNow, editor.isDirty())` says whether to reload, and
-  `reloaded(editor, fileText)` puts the new text in as one undo step that keeps the cursors and leaves the
-  editor clean. `watchText` hears that edit before the editor is clean again, so a dirty mark reads
-  `isDirty()` from `watch`, which hears cursor moves and saves too.
+  `reloaded(editor, fileText)`, told to one editor of the file, once, puts the new text in as one undo
+  step that keeps every editor's cursors and leaves the file clean. `watchText` hears that edit before
+  the file is clean again, so a dirty mark reads `isDirty()` from `watch`, which hears saves too.
 - The pane stops the keys it takes; any other goes on to the nodes above it. Without `workspace` those
   include the keys of tabs and pickers, without `save` the save key: the embedder then stores
   `textToSave(editor)`, which first trims and ends the text as the pane's own save does, and calls
