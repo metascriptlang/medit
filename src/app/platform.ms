@@ -1,7 +1,15 @@
 import { createContext, useContext } from "../../../neon/src/render/context";
 import { Clip } from "../commands/index";
 import { Link } from "../lsp/session";
+import { CloseQuestion } from "../model/workspace/closing";
 import { Disk } from "../model/workspace/disk";
+
+// The app's own window, where it has one. `guard` hands it what answers each request to close, and
+// `ask` shows the question over it.
+export interface OwnWindow {
+	guard: (mayClose: () => boolean) => void;
+	ask: (question: CloseQuestion) => Result<int32, string>;
+}
 
 export interface Platform {
 	disk: Disk;
@@ -10,6 +18,7 @@ export interface Platform {
 	link: ((command: string) => Link | null) | null;
 	rootUri: string | null;
 	processId: int32 | null;
+	window?: OwnWindow | null;
 }
 
 export const PlatformContext = createContext<Platform>();

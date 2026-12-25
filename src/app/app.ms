@@ -12,12 +12,13 @@ import { Query } from "../model/navigation/find";
 import { shownUri } from "../model/workspace/disk";
 import { Hit, ProjectResults } from "../model/workspace/projectSearch";
 import { OpenFile, offsetAt } from "../model/workspace/workbench";
+import { Closing } from "../model/workspace/closing";
 import { Workspace } from "../model/workspace/workspace";
 import { Session } from "../lsp/session";
 import { offsetOf } from "../lsp/protocol/position";
 import { projectSymbolProvider } from "../lsp/providers";
 import { BACKGROUND, PADDING } from "./theme";
-import { Platform, PlatformContext } from "./platform";
+import { OwnWindow, Platform, PlatformContext } from "./platform";
 import { Documents, Item } from "./services/documents";
 import { NoticeContext } from "./services/notices";
 import { WorkspaceContext } from "./services/workspace";
@@ -48,6 +49,18 @@ export function App(platform: Platform, first: string | null): NeonNode {
 	const docs = new Documents(platform, first, focusActive);
 	const bench = docs.bench;
 	const tell = docs.notices.tell;
+	const own = platform.window;
+	if (own !== null) {
+		const closing = new Closing({
+			unsaved: (): OpenFile[] => bench.unsaved(),
+			shown: disk.shown,
+			saveAll: (): boolean => docs.saveAll(),
+			ask: (own as OwnWindow).ask,
+			tell,
+			now: (): float64 => performance.now(),
+		});
+		(own as OwnWindow).guard((): boolean => closing.mayClose());
+	}
 	const [width, setWidth] = createSignal<float64>(0);
 	const [height, setHeight] = createSignal<float64>(0);
 	const [overlay, setOverlay] = createSignal<Overlay>(Overlay.None);
@@ -194,6 +207,7 @@ when (testBuild) {
 	import { Host, HostNode, MockNode, fireEventWith, mockHost, mockNode, render } from "../../../neon/src/render/host";
 	import { Clip } from "../commands/index";
 	import { framed } from "../lsp/protocol/rpc";
+	import { CloseQuestion } from "../model/workspace/closing";
 	import { Link } from "../lsp/session";
 	import { MemoryDisk } from "../model/workspace/testing";
 	import { VEvent } from "../../../neon/src/render/node";
@@ -245,7 +259,7 @@ when (testBuild) {
 		private inbox: string = "";
 		private ready: () => void = (): void => {};
 
-		constructor() {
+		constructor(own: OwnWindow | null = null) {
 			this.fake.put("a.ms", "one\n", "1");
 			this.fake.put("b.ms", "two\n", "1");
 			this.fake.put("c.ms", "six\n", "1");
@@ -271,6 +285,7 @@ when (testBuild) {
 				link: (command: string): Link | null => link,
 				rootUri: null,
 				processId: null,
+				window: own,
 			};
 			const app: NeonNode = (host: Host, parent: HostNode, before: HostNode | null): void => { App(platform, "a.ms")(host, parent, before); };
 			this.window = new VoidWindow(<KeysContext value={KeyPlatform.Other}>{app}</KeysContext>);
@@ -369,5 +384,36 @@ when (testBuild) {
 		window.runFromPalette("next tab");
 		window.runFromPalette("save");
 		assert fake.stored.join("|") == "b.ms=ytwo\n|a.ms=xone\n", fake.stored.join("|");
+	}
+
+	class FakeOwnWindow {
+		readonly asked: string[] = [];
+		answer: int32 = 2;
+		mayClose: () => boolean = (): boolean => false;
+
+		own(): OwnWindow {
+			return {
+				guard: (mayClose: () => boolean): void => { this.mayClose = mayClose; },
+				ask: (question: CloseQuestion): Result<int32, string> => {
+					this.asked.push(`${question.title}: ${question.message}`);
+					return Result.ok(this.answer);
+				},
+			};
+		}
+	}
+
+	test "closing the window over unsaved text names the files, and Save All stores each as its own save does" {
+		const own = new FakeOwnWindow();
+		const { window, fake } = new AppWindow(own.own());
+		assert own.mayClose() && own.asked.length == 0;
+		window.press("End");
+		window.type("x ");
+		window.runFromPalette("quick open");
+		window.type("b.ms");
+		window.press("Enter");
+		window.type("y");
+		own.answer = 0;
+		assert own.mayClose() && fake.stored.join("|") == "a.ms=onex\n|b.ms=ytwo\n", fake.stored.join("|");
+		assert own.asked.length == 1 && own.asked[0].startsWith("2 files have unsaved changes: a.ms\nb.ms\n"), own.asked.join("|");
 	}
 }
