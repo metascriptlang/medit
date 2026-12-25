@@ -4,11 +4,12 @@ import { Link } from "../lsp/session";
 import { CloseQuestion } from "../model/workspace/closing";
 import { Disk } from "../model/workspace/disk";
 
-// The app's own window, where it has one. `guard` hands it what answers each request to close, and
-// `ask` shows the question over it.
+// The app's own window, where it has one. `guard` hands it what answers each request to close, `ask`
+// shows the question over it, and `closeWithoutTab` closes it where the key that closes a tab does so.
 export interface OwnWindow {
 	guard: (mayClose: () => boolean) => void;
 	ask: (question: CloseQuestion) => Result<int32, string>;
+	closeWithoutTab: (() => void) | null;
 }
 
 export interface Platform {

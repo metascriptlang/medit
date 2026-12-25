@@ -4,7 +4,7 @@ import { argv, exit } from "std/process";
 import { exists, isDir } from "std/fs";
 import { Link } from "../lsp/session";
 import { App } from "./app";
-import { desktopWindow } from "./desktopWindow";
+import { desktopWindow, showMenuBar } from "./desktopWindow";
 import { diskHost } from "./diskHost";
 import { canonical, projectRoot } from "./files/desktopFiles";
 import { processLink } from "./lsp/processLink";
@@ -26,6 +26,11 @@ function main(): int32 {
 	const target = canonical(path);
 	const folder = isDir(target);
 	const root = folder ? target : canonical(projectRoot(target));
+	const bar = showMenuBar();
+	if (!bar.ok) {
+		console.log(`medic: ${bar.error}`);
+		return 1;
+	}
 	const platform: Platform = {
 		...diskHost(root, (command: string): Link | null => processLink(command, root), ownProcessId()),
 		window: desktopWindow(),

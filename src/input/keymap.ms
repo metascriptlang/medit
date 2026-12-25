@@ -440,7 +440,8 @@ test "on a Mac a command whose chord the system, the menu bar or option takes ha
 test "on a Mac each command keeps a key, no chord names two, and none is one the system or option takes" {
 	const apple = new Set<string>(defaultKeymap([], KeyPlatform.Apple).commands());
 	assert defaultKeymap().commands().filter((c: string): boolean => !apple.has(c)).join(",") == "";
-	const taken = ["meta+h", "meta+m", "meta+q", "meta+Tab", "meta+shift+Tab", "meta+Space", "meta+alt+w"];
+	const menuBar = ["meta+h", "meta+alt+h", "meta+q", "meta+shift+w", "ctrl+meta+f", "meta+m"];
+	const taken = [...menuBar, "meta+Tab", "meta+shift+Tab", "meta+Space", "meta+alt+w"];
 	const seen: string[] = [];
 	const wrong: string[] = [];
 	for (const [sequence, command] of bindingsOn(KeyPlatform.Apple)) {

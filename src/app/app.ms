@@ -61,6 +61,7 @@ export function App(platform: Platform, first: string | null): NeonNode {
 		});
 		(own as OwnWindow).guard((): boolean => closing.mayClose());
 	}
+	const closeWithoutTab = own === null ? null : (own as OwnWindow).closeWithoutTab;
 	const [width, setWidth] = createSignal<float64>(0);
 	const [height, setHeight] = createSignal<float64>(0);
 	const [overlay, setOverlay] = createSignal<Overlay>(Overlay.None);
@@ -105,7 +106,10 @@ export function App(platform: Platform, first: string | null): NeonNode {
 		stepSearch: (forward: boolean): boolean => searching.step(forward),
 		projectDiagnostics: (): void => { setProblemsOpen(true); },
 		openAt,
-		closeTab: (): void => { bench.closeActive(); },
+		closeTab: (): void => {
+			if (closeWithoutTab !== null && bench.active() === null) { (closeWithoutTab as () => void)(); }
+			else { bench.closeActive(); }
+		},
 		activateTab: (index: int32): void => { bench.activateTab(index); },
 		stepTab: (forward: boolean): void => { bench.stepTab(forward); },
 		switchTabs: switching.step,
@@ -389,6 +393,7 @@ when (testBuild) {
 	class FakeOwnWindow {
 		readonly asked: string[] = [];
 		answer: int32 = 2;
+		closes: int32 = 0;
 		mayClose: () => boolean = (): boolean => false;
 
 		own(): OwnWindow {
@@ -398,6 +403,7 @@ when (testBuild) {
 					this.asked.push(`${question.title}: ${question.message}`);
 					return Result.ok(this.answer);
 				},
+				closeWithoutTab: (): void => { this.closes += 1; },
 			};
 		}
 	}
@@ -415,5 +421,14 @@ when (testBuild) {
 		own.answer = 0;
 		assert own.mayClose() && fake.stored.join("|") == "a.ms=onex\n|b.ms=ytwo\n", fake.stored.join("|");
 		assert own.asked.length == 1 && own.asked[0].startsWith("2 files have unsaved changes: a.ms\nb.ms\n"), own.asked.join("|");
+	}
+
+	test "the key that closes a tab closes the window once no tab is left" {
+		const own = new FakeOwnWindow();
+		const { window } = new AppWindow(own.own());
+		window.press("w", "", true);
+		assert own.closes == 0;
+		window.press("w", "", true);
+		assert own.closes == 1;
 	}
 }
