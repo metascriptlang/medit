@@ -62,8 +62,8 @@ function thrown(message: string): void {
 
 // The editor, its file's path and a clipboard; what the pane's window lacks is left out. `save`
 // answers null once the text is stored, else why it is not; `focusAsked` asks for the focus each
-// time it changes, the text takes it as it is shown unless `quiet`, and `reveal` shows the line of
-// an offset.
+// time it changes, the text takes it as it is shown unless `quiet`, `reveal` shows the line of an
+// offset, and `commanded` is handed what runs a command of the pane by its name.
 export interface EditorPaneProps {
 	editor: Editor;
 	path: Accessor<string>;
@@ -80,6 +80,7 @@ export interface EditorPaneProps {
 	reveal?: Accessor<int32> | null;
 	onRevealed?: (() => void) | null;
 	told?: Accessor<string> | null;
+	commanded?: ((run: (command: string) => void) => void) | null;
 }
 
 // One open file: its text with the popups over it, the find and go-to bars, and its status line.
@@ -137,6 +138,7 @@ export function EditorPane(props: EditorPaneProps): NeonNode {
 		save: props.save,
 		fail: props.fail === null ? thrown : props.fail as (message: string) => void,
 	});
+	if (props.commanded !== null) { (props.commanded as (run: (command: string) => void) => void)(commands.run); }
 	const completion = createCompletionPlace(completer, assists.completions, ticks.selections, surface, highlight);
 	const menuBox = createMemo<Box | null>((): Box | null => {
 		const m = completion.menu();

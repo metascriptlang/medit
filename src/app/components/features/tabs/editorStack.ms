@@ -37,6 +37,7 @@ export function EditorStack(props: {
 				reveal={item.reveal()}
 				onRevealed={(): void => { item.revealAt(-1); }}
 				told={item.told()}
+				commanded={(run: (command: string) => void): void => { item.run = run; }}
 			/>;
 		},
 	});
@@ -51,7 +52,7 @@ when (testBuild) {
 	import { MemoryDisk } from "../../../../model/workspace/testing";
 	import { Platform, PlatformContext } from "../../../platform";
 	import { WorkspaceContext } from "../../../services/workspace";
-	import { mounted } from "../../ui/testing";
+	import { mounted, textsIn } from "../../ui/testing";
 	import { MockNode, fireEventWith } from "../../../../../../neon/src/render/host";
 	import { neonEvent } from "../../../../../../neon/src/render/event";
 	import { Syntax } from "../../../../syntax/syntax";
@@ -90,6 +91,33 @@ when (testBuild) {
 		docs.bench.close("b.ms");
 		flush();
 		assert panes() == 0 && docs.keys().length == 0;
+		dispose();
+	}
+
+	test "saving every file stores what it can, and shows the first one refused with its reason in its status line" {
+		const fake = new MemoryDisk();
+		for (const key of ["a.ms", "b.ms", "c.ms"]) { fake.put(key, `${key}\n`, "1"); }
+		const platform: Platform = { disk: fake.disk(), clip: NO_CLIP, fail: (m: string): void => {}, link: null, rootUri: null, processId: null };
+		const [docs, dispose] = createRoot<[Documents, () => void]>((d: () => void): [Documents, () => void] =>
+			[new Documents(platform, "a.ms", (): void => {}), d]);
+		const root = mounted(<PlatformContext value={platform}>
+			<WorkspaceContext value={noWorkspace()}>
+				<EditorStack documents={docs} focusAsked={0} quiet={false} />
+			</WorkspaceContext>
+		</PlatformContext>);
+		for (const key of ["b.ms", "c.ms", "a.ms"]) { const _opened = docs.bench.open(key); }
+		flush();
+		assert docs.saveAll() && fake.stored.length == 0;
+		for (const key of ["a.ms", "b.ms", "c.ms"]) { docs.item(key).file.editor.replaceSelections("x "); }
+		fake.put("b.ms", "theirs\n", "2");
+		assert !docs.saveAll() && fake.stored.join("|") == "a.ms=x a.ms\n|c.ms=x c.ms\n", fake.stored.join("|");
+		flush();
+		const pane = root.children.filter((c: MockNode): boolean => c.tag == "view")[0];
+		fireEventWith(pane.children[0], "onLayout", { ...neonEvent("layout"), width: 2000, height: 200 });
+		flush();
+		const reason = "b.ms changed on disk since it was read: save again to overwrite it";
+		assert docs.active() == "b.ms" && textsIn(root).some((t: string): boolean => t.includes(reason)), textsIn(root).join("|");
+		assert docs.saveAll() && fake.stored[fake.stored.length - 1] == "b.ms=x b.ms\n";
 		dispose();
 	}
 

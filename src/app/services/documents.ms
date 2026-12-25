@@ -29,6 +29,7 @@ export interface Item {
 	revealAt: Setter<int32>;
 	told: Accessor<string>;
 	tell: Setter<string>;
+	run: (command: string) => void;
 	dispose: () => void;
 }
 
@@ -46,7 +47,7 @@ function itemFor(file: OpenFile, session: Session | null, serverNote: string): I
 		});
 		const [reveal, revealAt] = createSignal<int32>(-1, { equals: false });
 		const [told, tell] = createSignal<string>("", { equals: false });
-		return { file, syntax, session, serverNote, dirty, reveal, revealAt, told, tell, dispose };
+		return { file, syntax, session, serverNote, dirty, reveal, revealAt, told, tell, run: (command: string): void => {}, dispose };
 	});
 }
 
@@ -132,6 +133,16 @@ export class Documents {
 	activeItem(): Item | null {
 		const file = this.bench.active();
 		return file === null ? null : this.item((file as OpenFile).key);
+	}
+
+	// Saves each unsaved file as its pane does. Whether all are stored; one refused is in front, where
+	// its status line says why.
+	saveAll(): boolean {
+		this.bench.checkDisk();
+		for (const file of this.bench.unsaved()) { this.item(file.key).run("save"); }
+		const refused = this.bench.unsaved().map((f: OpenFile): string => f.key);
+		if (refused.length > 0 && !refused.includes(this.activeKey())) { const _shown = this.bench.open(refused[0]); }
+		return refused.length == 0;
 	}
 
 	private toPane(message: string): boolean {
