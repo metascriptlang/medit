@@ -34,6 +34,7 @@ export function EmbeddedPane(props: EmbeddedPaneProps): NeonNode {
 }
 
 when (testBuild) {
+	import { sleepAsync } from "std/core/promise";
 	import { Editor } from "../../../../model/core/editor";
 	import { primaryRange, start } from "../../../../model/core/selection";
 	import { editorFor } from "../../../../model/editing/fileEditor";
@@ -41,6 +42,8 @@ when (testBuild) {
 	import { KeyPlatform } from "../../../../input/keymap";
 	import { KeysContext } from "../../../keys";
 	import { flush } from "../../../../../../neon/src/core/runtime";
+	import { Accessor, createSignal } from "../../../../../../neon/src/core/signal";
+	import { FontFaces } from "../../../../../../neon/src/render/fontFaces";
 	import { render } from "../../../../../../neon/src/render/host";
 	import { Void } from "../../../../../../neon/src/components/primitives";
 	import { AreaKeyAction, AreaKeyEvent, AreaKeyMod } from "../../../../../../neon/src/render/voidAreaHandle";
@@ -48,7 +51,11 @@ when (testBuild) {
 	import { deliverAppEvent, sokolInput } from "../../../../../../neon/src/platform/sokol/input";
 	import { AppEvent, AppEventType } from "../../../../../../void/src/host/window";
 	import { KeyCode } from "../../../../../../void/src/platform/appEvent";
+	import { readFileBytes } from "../../../../../../void/src/assets/imageFile";
+	import { RemoteFile, readRemoteFilesWith } from "../../../../../../void/src/loader/file";
+	import { LoadState } from "../../../../../../void/src/loader/load";
 	import { addFont } from "../../../../../../void/src/void2d/font";
+	import { loadFont } from "../../../../../../void/src/void2d/fontLoad";
 
 	function windowOf(editor: Editor): VoidWindow {
 		return new VoidWindow(<EmbeddedPane editor={editor} path="a.txt" clip={{
@@ -96,6 +103,47 @@ when (testBuild) {
 		w.press("Enter");
 		w.type("x");
 		assert editor.doc.text() == "x", editor.doc.text();
+	}
+
+	const LATE_FONT = "https://fonts.test/late.ttf";
+
+	class LateFontPane {
+		private readonly editor: Editor = editorFor("a.txt", `${"a".repeat(80)}\n`.repeat(20));
+		private readonly window: VoidWindow;
+
+		constructor(active: Accessor<boolean>) {
+			this.window = new VoidWindow(<FontFaces faces={[{ family: "Late", src: LATE_FONT }]}>
+				<EmbeddedPane editor={this.editor} path="a.txt" active={active()} look={{ ...DEFAULT_LOOK, fontFamily: "Late" }} clip={{
+					write: (copied: string): void => {},
+					read: (done: (pasted: string) => void): void => {},
+				}} />
+			</FontFaces>);
+		}
+
+		pressedAt(): int32 {
+			this.window.layOut();
+			this.window.click(500, 200);
+			return this.editor.selections.primaryRange().head;
+		}
+	}
+
+	test "a pane whose font comes after it is shown, or while it is hidden, has the cells of one opened once the font is in" {
+		const file = new RemoteFile();
+		readRemoteFilesWith((url, queued, revalidate, request): RemoteFile => file);
+		const [always, _setAlways] = createSignal<boolean>(true);
+		const [later, setLater] = createSignal<boolean>(false);
+		const inFontBehind = new LateFontPane(always).pressedAt();
+		const shown = new LateFontPane(always);
+		const hidden = new LateFontPane(later);
+		file.read = readFileBytes("../void/assets/font.ttf");
+		file.state = LoadState.Ready;
+		await loadFont(LATE_FONT).loaded;
+		await sleepAsync(0);
+		setLater(true);
+		const opened = new LateFontPane(always).pressedAt();
+		assert opened != inFontBehind;
+		const pressed = [shown.pressedAt(), hidden.pressedAt()];
+		assert pressed[0] == opened && pressed[1] == opened, `pressed at ${pressed.join(" and ")}, ${opened} in a pane opened later, ${inFontBehind} in the font behind`;
 	}
 
 	const CTRL: uint32 = 2;

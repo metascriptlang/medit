@@ -3,7 +3,9 @@ import { NeonEvent } from "../../../../../neon/src/render/event";
 import { Accessor, createSignal } from "../../../../../neon/src/core/signal";
 import { runWithOwner } from "../../../../../neon/src/core/owner";
 import { getOwner } from "../../../../../neon/src/core/runtime";
+import { onCleanup } from "../../../../../neon/src/core/cleanup";
 import { createContext, useContext } from "../../../../../neon/src/render/context";
+import { DeclaredFace, faceArrived, fontFaceScope, pendingFaces } from "../../../../../neon/src/render/fontFaceScope";
 import { PixelRatio } from "../../../../../neon/src/api/pixelRatio";
 import { View, ViewHandle } from "../../../../../neon/src/components/primitives";
 import { Look, useLook } from "../../theme";
@@ -38,7 +40,7 @@ function measuredGrid(handle: ViewHandle, look: Look): Grid {
 	};
 }
 
-// Gives its children the cells of the look's font, measured once it is laid out.
+// Gives its children the cells of the look's font, measured once it is laid out and again when a font still on its way arrives.
 export function CellGrid(props: {
 	onLayout?: ((e: NeonEvent) => void) | null;
 	children: NeonNode;
@@ -48,16 +50,26 @@ export function CellGrid(props: {
 	const [grid, setGrid] = createSignal<Grid>({ cellWidth: 0, rowHeight: 0 });
 	const heard = props.onLayout;
 	let area: ViewHandle | null = null;
+	const measure = (): void => {
+		if (area === null) { return; }
+		const measured = runWithOwner<Grid>(owner, (): Grid => measuredGrid(area as ViewHandle, look));
+		if (measured.cellWidth > 0 && measured.rowHeight > 0) { setGrid(measured); }
+	};
+	const measureOnceIn = async (face: DeclaredFace): Promise<void> => {
+		try { await faceArrived(face); } catch (error) { return; }
+		measure();
+	};
+	for (let scope = useContext(fontFaceScope); scope !== null; scope = scope.parent) {
+		for (const face of pendingFaces(scope)) { const _measured = measureOnceIn(face); }
+	}
+	onCleanup((): void => { area = null; });
 	return <GridContext value={{ grid }}>
 		<View
 			style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0 }}
 			ref={(handle: ViewHandle): void => { area = handle; }}
 			onLayout={(e: NeonEvent): void => {
 				if (heard !== null) { (heard as (e: NeonEvent) => void)(e); }
-				if (grid().cellWidth == 0 && area !== null) {
-					const measured = runWithOwner<Grid>(owner, (): Grid => measuredGrid(area as ViewHandle, look));
-					if (measured.cellWidth > 0 && measured.rowHeight > 0) { setGrid(measured); }
-				}
+				if (grid().cellWidth == 0) { measure(); }
 			}}
 		>
 			{props.children}

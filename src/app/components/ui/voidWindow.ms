@@ -34,7 +34,7 @@ export class VoidWindow {
 		this.layOut();
 	}
 
-	private layOut(): void {
+	layOut(): void {
 		flush();
 		this.vh.layout(700, 350);
 		flush();
