@@ -78,6 +78,10 @@ export class Workbench {
 		return key === null ? null : this.file(key as string);
 	}
 
+	unsaved(): OpenFile[] {
+		return this.tabs.keys().map((k: string): OpenFile => this.files.get(k) as OpenFile).filter((f: OpenFile): boolean => f.editor.isDirty());
+	}
+
 	open(key: string): string | null {
 		const failed = this.load(key, true);
 		if (failed === null) { this.events.moved(); }
@@ -480,6 +484,15 @@ when (testBuild) {
 		const [w, _fake, _heard] = bench();
 		const r = w.openBehind(["file:///p/b.ms", "file:///p/c.ms"]);
 		assert r.ok && w.keys().join(",") == "b.ms,c.ms" && w.active() !== null && (w.active() as OpenFile).key == "b.ms";
+	}
+
+	test "the unsaved files are those with text the disk does not hold, in the order of their tabs" {
+		const [w, _fake, _heard] = bench();
+		for (const key of ["a.ms", "b.ms", "c.ms"]) { const _o = w.open(key); }
+		assert w.unsaved().length == 0;
+		typed(w.file("c.ms"), "x");
+		typed(w.file("a.ms"), "x");
+		assert w.unsaved().map((f: OpenFile): string => f.key).join(",") == "a.ms,c.ms";
 	}
 
 	test "a tab number past the last tab picks the last one, and stepping wraps around" {
