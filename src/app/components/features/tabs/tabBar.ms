@@ -86,7 +86,6 @@ export function TabBar(props: {
 }): NeonNode {
 	const grid = useGrid();
 	const [width, setWidth] = createSignal<float64>(0);
-	let origin = 0.0;
 	const columns = createMemo<int32>((): int32 => columnsIn(width(), grid()));
 	const entries = createMemo<TabEntry[]>(
 		(): TabEntry[] => props.tabs().map((t: Tab): TabEntry => ({ path: t.path, dirty: t.dirty() })),
@@ -96,14 +95,11 @@ export function TabBar(props: {
 		stripOf(entries(), props.active(), prev === null ? 0 : (prev as Strip).left, columns()));
 	const row = createMemo<Row>((): Row => tabRow(strip(), entries(), props.active(), columns()), { equals: sameRow });
 	return <View
-		style={{ height: grid().rowHeight, backgroundColor: PANEL }}
-		onLayout={(e: NeonEvent): void => {
-			origin = e.x;
-			setWidth(e.width);
-		}}
+		style={{ height: grid().rowHeight, backgroundColor: PANEL, pointerEvents: "box-only" }}
+		onLayout={(e: NeonEvent): void => { setWidth(e.width); }}
 		onPointerDown={(e: NeonEvent): void => {
 			if (grid().cellWidth <= 0) { return; }
-			const found = hitIn(strip(), Math.floor((e.x - origin) / grid().cellWidth) as int32);
+			const found = hitIn(strip(), Math.floor(e.locationX / grid().cellWidth) as int32);
 			if (found === null) { return; }
 			const h = found as TabHit;
 			if (h.close) { props.onClose(h.index); } else { props.onActivate(h.index); }
@@ -118,7 +114,9 @@ when (testBuild) {
 	import { flush } from "../../../../../../neon/src/core/runtime";
 	import { neonEvent } from "../../../../../../neon/src/render/event";
 	import { MockNode, fireEventWith } from "../../../../../../neon/src/render/host";
+	import { CellGrid } from "../../ui/grid";
 	import { TEST_GRID, deliveryCountingHost, mounted, mountedOn, textsIn } from "../../ui/testing";
+	import { VoidWindow } from "../../ui/voidWindow";
 
 	test "the row shows each tab's name, a close mark or a dirty dot, and fills the width" {
 		const entries: TabEntry[] = [{ path: "src/a.ms", dirty: false }, { path: "src/b.ms", dirty: true }];
@@ -154,14 +152,14 @@ when (testBuild) {
 			onClose={(i: int32): void => { picked.push(`close ${i}`); }}
 		/>);
 		const bar = root.children[0] as MockNode;
-		const layout: NeonEvent = { ...neonEvent("layout"), x: 0, width: 200 };
+		const layout: NeonEvent = { ...neonEvent("layout"), width: 200 };
 		fireEventWith(bar, "onLayout", layout);
 		flush();
 		assert textsIn(root)[0].startsWith(" a.ms × " + " b.ms × ");
 		setDirty(true);
 		flush();
 		assert textsIn(root)[0].startsWith(" a.ms ● " + " b.ms × ");
-		const at = (column: int32): NeonEvent => ({ ...neonEvent("pointerdown"), x: column * TEST_GRID.cellWidth + 1 });
+		const at = (column: int32): NeonEvent => ({ ...neonEvent("pointerdown"), locationX: column * TEST_GRID.cellWidth + 1 });
 		fireEventWith(bar, "onPointerDown", at(9));
 		fireEventWith(bar, "onPointerDown", at(14));
 		fireEventWith(bar, "onPointerDown", at(40));
@@ -169,6 +167,30 @@ when (testBuild) {
 		setActive(1);
 		flush();
 		assert textsIn(root)[0].startsWith(" a.ms ● " + " b.ms × ");
+	}
+
+	test "a press takes the tab drawn under it, and its mark, in a bar that stands away from the window's edge" {
+		const edge = 40;
+		let cell = 0.0;
+		const CellReader = (): NeonNode => {
+			const grid = useGrid();
+			return <View style={{ width: grid().cellWidth }} onLayout={(e: NeonEvent): void => { cell = e.width; }} />;
+		};
+		const clean = accessor((): boolean => false);
+		const picked: string[] = [];
+		const window = new VoidWindow(<View style={{ flexGrow: 1, paddingLeft: edge }}>
+			<CellGrid>
+				<TabBar
+					tabs={[{ path: "a.ms", dirty: clean }, { path: "b.ms", dirty: clean }]}
+					active={0}
+					onActivate={(i: int32): void => { picked.push(`activate ${i}`); }}
+					onClose={(i: int32): void => { picked.push(`close ${i}`); }}
+				/>
+				<CellReader />
+			</CellGrid>
+		</View>);
+		for (const column of [0, 5, 6, 8, 14]) { window.click(edge + (column + 0.5) * cell, 5); }
+		assert picked.join(",") == "activate 0,activate 0,close 0,activate 1,close 1", picked.join(",");
 	}
 
 	test "a keystroke that leaves every dirty mark as it was builds no new tab row" {
