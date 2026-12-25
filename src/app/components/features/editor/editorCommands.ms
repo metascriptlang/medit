@@ -220,8 +220,6 @@ export function createEditorCommands(parts: CommandParts): EditorCommands {
 		run,
 		key: (key: KeyPress, text: string): boolean => {
 			if (isModifier(key)) { return false; }
-			hover.hide();
-			notes.quiet();
 			const chording = keymap.pendingChords() != "";
 			const signing = !completer.shown() && signer.shown();
 			const several = signing && (signer.help as SignatureHelp).signatures.length > 1;
@@ -230,6 +228,9 @@ export function createEditorCommands(parts: CommandParts): EditorCommands {
 				{ keys: menuKeys, active: completer.shown() },
 				{ keys: several ? signKeysSeveral : signKeys, active: signing },
 			], keymap, key, text);
+			if (r.take == Take.Held) { return true; }
+			hover.hide();
+			notes.quiet();
 			if (r.passed.length > 0 && r.passed[0] == LISTS) {
 				actions.close();
 				references.close();
@@ -337,6 +338,21 @@ when (testBuild) {
 		run.run("nextDiagnostic");
 		flush();
 		assert parts.notes.loud() == "no diagnostics";
+	}
+
+	test "the key that closes a tab, held down, is taken and leaves the warning of its first press" {
+		const [parts, run] = createRoot<[CommandParts, EditorCommands]>((d: () => void): [CommandParts, EditorCommands] => {
+			const p = partsOf(new Editor(new Document("a\n")), new Failures());
+			return [p, createEditorCommands(p)];
+		});
+		const _first = run.key(press("w", true), "");
+		parts.notes.tell("unsaved");
+		assert run.key({ ...press("w", true), repeat: true }, "");
+		flush();
+		assert parts.notes.loud() == "unsaved";
+		const _again = run.key(press("w", true), "");
+		flush();
+		assert parts.notes.loud() === null;
 	}
 
 	test "a modifier pressed alone leaves an open list, the outline, the hover card and a notice, and the next key closes them" {

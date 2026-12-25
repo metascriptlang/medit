@@ -40,8 +40,8 @@ export class VoidWindow {
 		flush();
 	}
 
-	press(key: string, text: string = "", ctrl: boolean = false): void {
-		const e: NeonEvent = { ...neonEvent("keydown"), key, text, ctrlKey: ctrl };
+	press(key: string, text: string = "", ctrl: boolean = false, repeat: boolean = false): void {
+		const e: NeonEvent = { ...neonEvent("keydown"), key, text, ctrlKey: ctrl, repeat };
 		flush((): void => {
 			this.vh.keyDown(e);
 			this.vh.commitText(text);

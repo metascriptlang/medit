@@ -11,10 +11,12 @@ export struct KeyPress {
 	alt: boolean;
 	shift: boolean;
 	meta: boolean;
+	repeat: boolean;
 }
 
 export enum Outcome {
 	Run,
+	Held,
 	Pending,
 	Cancelled,
 	Unbound,
@@ -47,7 +49,7 @@ export function isModifier(k: KeyPress): boolean {
 // the arrows and the delete keys, in every field and list.
 export function keyMeant(k: KeyPress, platform: KeyPlatform): KeyPress {
 	if (platform != KeyPlatform.Apple || !k.ctrl || k.meta || k.alt || k.shift) { return k; }
-	const as = (key: string, meta: boolean): KeyPress => ({ key, ctrl: false, alt: false, shift: false, meta });
+	const as = (key: string, meta: boolean): KeyPress => ({ ...k, key, ctrl: false, meta });
 	return match (k.key) {
 		"a" => as("ArrowLeft", true),
 		"e" => as("ArrowRight", true),
@@ -93,7 +95,7 @@ export class Keymap {
 		const command = this.bindings.get(sequence);
 		if (command !== undefined) {
 			this.pending = "";
-			return { outcome: Outcome.Run, command };
+			return { outcome: k.repeat && command == "closeTab" ? Outcome.Held : Outcome.Run, command };
 		}
 		if (this.prefixes.has(sequence)) {
 			this.pending = sequence;
@@ -296,6 +298,13 @@ test "on every platform a modifier pressed alone starts no chord and keeps a beg
 	}
 }
 
+test "a key held down closes one tab a press, and runs any other command again" {
+	const m = defaultKeymap();
+	const held: KeyPress = { key: "w", ctrl: true, repeat: true };
+	assert chord(m, press("w", true, false)) == "closeTab" && chord(m, held) == "Held" && chord(m, { ...held, key: "F4" }) == "Held";
+	assert chord(m, press("w", true, false)) == "closeTab" && chord(m, { ...held, key: "z" }) == "undo";
+}
+
 test "binding over a prefix or under a binding is refused" {
 	const m = new Keymap();
 	m.bind("ctrl+k ctrl+c", "comment");
@@ -403,7 +412,7 @@ function onApple(sequence: string): string {
 	for (const chord of sequence.split(" ")) {
 		const parts = chord.split("+");
 		const held = (name: string): boolean => parts.includes(name);
-		const pressed = { key: parts[parts.length - 1], ctrl: held("ctrl"), alt: held("alt"), shift: held("shift"), meta: held("meta") };
+		const pressed: KeyPress = { key: parts[parts.length - 1], ctrl: held("ctrl"), alt: held("alt"), shift: held("shift"), meta: held("meta") };
 		const r = m.feed(keyMeant(pressed, KeyPlatform.Apple));
 		said = r.outcome == Outcome.Run ? r.command : r.outcome.toString();
 	}

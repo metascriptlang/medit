@@ -431,4 +431,28 @@ when (testBuild) {
 		window.press("w", "", true);
 		assert own.closes == 1;
 	}
+
+	function holdCloseKey(window: VoidWindow): void {
+		window.press("w", "", true);
+		for (let i = 0; i < 3; i++) { window.press("w", "", true, true); }
+	}
+
+	test "the key that closes a tab, held down, keeps a tab with unsaved text, which closes when it is pressed again" {
+		const own = new FakeOwnWindow();
+		const { window } = new AppWindow(own.own());
+		window.type("x");
+		holdCloseKey(window);
+		assert !own.mayClose() && own.asked.length == 1 && own.asked[0].startsWith("a.ms has unsaved changes"), `asked of: ${own.asked.join("|")}`;
+		window.press("w", "", true);
+		assert own.mayClose() && own.asked.length == 1, `asked of: ${own.asked.join("|")}`;
+	}
+
+	test "the key that closes the last tab, held down, leaves the window open until it is pressed again" {
+		const own = new FakeOwnWindow();
+		const { window } = new AppWindow(own.own());
+		holdCloseKey(window);
+		assert own.closes == 0, `closed ${own.closes} times`;
+		holdCloseKey(window);
+		assert own.closes == 1, `closed ${own.closes} times`;
+	}
 }

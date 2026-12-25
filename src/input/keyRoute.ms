@@ -9,12 +9,13 @@ export struct Layer {
 export enum Take {
 	Run,
 	Insert,
+	Held,
 	Nothing,
 }
 
-// Who takes a key: a command to run, the text to insert, or nothing; `by` is the layer that ran
-// it, -1 for the default keymap or none; `passed` lists the active layers that saw the key and
-// let it through, in order.
+// Who takes a key: a command to run, the text to insert, a command that a held key does not run
+// again, or nothing; `by` is the layer that ran it, -1 for the default keymap or none; `passed`
+// lists the active layers that saw the key and let it through, in order.
 export struct Route {
 	take: Take;
 	command: string;
@@ -41,6 +42,7 @@ export function routed(layers: Layer[], main: Keymap, key: KeyPress, text: strin
 	}
 	const r = main.feed(key);
 	if (r.outcome == Outcome.Run) { return { take: Take.Run, command: r.command, by: -1, passed }; }
+	if (r.outcome == Outcome.Held) { return { take: Take.Held, command: r.command, by: -1, passed }; }
 	if (r.outcome == Outcome.Unbound && !key.meta && printable(text)) { return { take: Take.Insert, command: "", by: -1, passed }; }
 	return { take: Take.Nothing, command: "", by: -1, passed };
 }

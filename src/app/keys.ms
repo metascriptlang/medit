@@ -17,7 +17,7 @@ export function useKeys(): KeyPlatform {
 }
 
 export function keyPress(e: NeonEvent, keys: KeyPlatform): KeyPress {
-	return keyMeant({ key: e.key, ctrl: e.ctrlKey, alt: e.altKey, shift: e.shiftKey, meta: e.metaKey }, keys);
+	return keyMeant({ key: e.key, ctrl: e.ctrlKey, alt: e.altKey, shift: e.shiftKey, meta: e.metaKey, repeat: e.repeat }, keys);
 }
 
 // A field's own chords: with alt, and on a Mac control too, because option alone types a character.
