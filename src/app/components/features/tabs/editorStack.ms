@@ -10,6 +10,7 @@ import { EditorPane } from "../editor/editorPane";
 export function EditorStack(props: {
 	documents: Documents;
 	focusAsked: Accessor<int32>;
+	quiet: Accessor<boolean>;
 }): NeonNode {
 	const platform = usePlatform();
 	const workspace = useWorkspace();
@@ -32,6 +33,7 @@ export function EditorStack(props: {
 				workspace={workspace}
 				active={docs.active() == key}
 				focusAsked={props.focusAsked()}
+				quiet={props.quiet()}
 				reveal={item.reveal()}
 				onRevealed={(): void => { item.revealAt(-1); }}
 				told={item.told()}
@@ -76,7 +78,7 @@ when (testBuild) {
 		const [asked, _ask] = createSignal<int32>(0);
 		const root = mounted(<PlatformContext value={platform}>
 			<WorkspaceContext value={noWorkspace()}>
-				<EditorStack documents={docs} focusAsked={asked()} />
+				<EditorStack documents={docs} focusAsked={asked()} quiet={false} />
 			</WorkspaceContext>
 		</PlatformContext>);
 		const panes = (): int32 => root.children.filter((c: MockNode): boolean => c.tag == "view").length as int32;
@@ -101,7 +103,7 @@ when (testBuild) {
 		assert docs.bench.open("a.ms") === null;
 		const root = mounted(<PlatformContext value={platform}>
 			<WorkspaceContext value={noWorkspace()}>
-				<EditorStack documents={docs} focusAsked={0} />
+				<EditorStack documents={docs} focusAsked={0} quiet={false} />
 			</WorkspaceContext>
 		</PlatformContext>);
 		const pane = root.children.filter((c: MockNode): boolean => c.tag == "view")[0];

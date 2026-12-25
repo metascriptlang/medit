@@ -62,7 +62,8 @@ function thrown(message: string): void {
 
 // The editor, its file's path and a clipboard; what the pane's window lacks is left out. `save`
 // answers null once the text is stored, else why it is not; `focusAsked` asks for the focus each
-// time it changes, and `reveal` shows the line of an offset.
+// time it changes, the text takes it as it is shown unless `quiet`, and `reveal` shows the line of
+// an offset.
 export interface EditorPaneProps {
 	editor: Editor;
 	path: Accessor<string>;
@@ -75,6 +76,7 @@ export interface EditorPaneProps {
 	workspace?: Workspace | null;
 	active?: Accessor<boolean> | null;
 	focusAsked?: Accessor<int32> | null;
+	quiet?: Accessor<boolean> | null;
 	reveal?: Accessor<int32> | null;
 	onRevealed?: (() => void) | null;
 	told?: Accessor<string> | null;
@@ -87,6 +89,7 @@ export function EditorPane(props: EditorPaneProps): NeonNode {
 	const active = given(props.active, true);
 	const serverNote = given(props.serverNote, "");
 	const asked = given(props.focusAsked, 0 as int32);
+	const quiet = given(props.quiet, false);
 	const reveal = given(props.reveal, -1 as int32);
 	const told = given(props.told, "");
 	const doc = editor.doc;
@@ -228,7 +231,8 @@ export function EditorPane(props: EditorPaneProps): NeonNode {
 				pointer={pointer}
 				sized={(a: Area): void => { setArea(a); }}
 				attach={(handle: ViewHandle | null): void => { text = handle; }}
-				keyUp={workspace.keyUp}>
+				keyUp={workspace.keyUp}
+				quiet={quiet()}>
 				<HoverCard at={hover.at()} />
 				<CompletionPopup completer={completer} seen={assists.completions()} place={completion} />
 				<ListPopup doc={doc} references={references} actions={actions} shown={list()} />

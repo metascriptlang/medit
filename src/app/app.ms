@@ -129,7 +129,7 @@ export function App(platform: Platform, first: string | null): NeonNode {
 				onActivate={(index: int32): void => { bench.activateTab(index); }}
 				onClose={(index: int32): void => { bench.closeAt(index); }}
 			/>
-			<EditorStack documents={docs} focusAsked={focusAsked()} />
+			<EditorStack documents={docs} focusAsked={focusAsked()} quiet={overlay() != Overlay.None} />
 			<Show when={docs.keys().length == 0}>
 				<EmptyState notice={docs.notices.notice()} focusAsked={focusAsked()} />
 			</Show>
@@ -272,7 +272,8 @@ when (testBuild) {
 				rootUri: null,
 				processId: null,
 			};
-			this.window = new VoidWindow((host: Host, parent: HostNode, before: HostNode | null): void => { App(platform, "a.ms")(host, parent, before); });
+			const app: NeonNode = (host: Host, parent: HostNode, before: HostNode | null): void => { App(platform, "a.ms")(host, parent, before); };
+			this.window = new VoidWindow(<KeysContext value={KeyPlatform.Other}>{app}</KeysContext>);
 		}
 
 		serverSays(message: string): void {
@@ -313,12 +314,14 @@ when (testBuild) {
 		assert fake.stored.join("|") == "a.ms=yone\n", fake.stored.join("|");
 	}
 
+	const EDIT_OF_B = "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"workspace/applyEdit\",\"params\":{\"edit\":{\"changes\":{\"file:///p/b.ms\":["
+		+ "{\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":0,\"character\":0}},\"newText\":\"2\"}]}}}}";
+
 	test "a server's edit of a file that is not open adds its tab behind and leaves quick open the keys" {
 		const app = new AppWindow();
 		const { window, fake } = app;
 		window.runFromPalette("quick open");
-		app.serverSays("{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"workspace/applyEdit\",\"params\":{\"edit\":{\"changes\":{\"file:///p/b.ms\":["
-			+ "{\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":0,\"character\":0}},\"newText\":\"2\"}]}}}}");
+		app.serverSays(EDIT_OF_B);
 		window.type("c.ms");
 		window.press("Enter");
 		window.type("x");
@@ -328,6 +331,29 @@ when (testBuild) {
 			window.runFromPalette("save");
 		}
 		assert fake.stored.join("|") == "c.ms=xsix\n|b.ms=2two\n|a.ms=one\n", fake.stored.join("|");
+	}
+
+	test "a server's edit that comes with no tab open shows the file it opens, and its text takes the keys" {
+		const app = new AppWindow();
+		const { window, fake } = app;
+		window.runFromPalette("close tab");
+		app.serverSays(EDIT_OF_B);
+		window.type("x");
+		window.runFromPalette("save");
+		assert fake.stored.join("|") == "b.ms=2xtwo\n", fake.stored.join("|");
+	}
+
+	test "a server's edit that comes with no tab open leaves quick open the keys" {
+		const app = new AppWindow();
+		const { window, fake } = app;
+		window.runFromPalette("close tab");
+		window.press("p", "", true);
+		app.serverSays(EDIT_OF_B);
+		window.type("c.ms");
+		window.press("Enter");
+		window.type("x");
+		window.runFromPalette("save");
+		assert fake.stored.join("|") == "c.ms=xsix\n", fake.stored.join("|");
 	}
 
 	test "a press on the empty part of the tab bar leaves the keys where they are" {

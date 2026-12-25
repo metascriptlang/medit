@@ -32,7 +32,8 @@ import { ViewportState } from "./viewportState";
 const NO_SESSION = (changed: () => void): () => void => (): void => {};
 
 // The text with its line numbers, shades and carets, sized to the space it is given; it takes
-// keys, typed and composed text and the pointer, and shows `children` over the text.
+// keys, typed and composed text and the pointer, and shows `children` over the text. It takes the
+// focus as it is shown, unless `quiet`.
 export function TextArea(props: {
 	surface: Surface;
 	folds: Folds;
@@ -47,6 +48,7 @@ export function TextArea(props: {
 	sized: (area: Area) => void;
 	attach: (area: ViewHandle | null) => void;
 	keyUp: (ctrl: boolean) => void;
+	quiet: Accessor<boolean>;
 	children: NeonNode;
 }): NeonNode {
 	const { surface, syntax, session, ticks, viewport, assists, commands, pointer } = props;
@@ -82,7 +84,7 @@ export function TextArea(props: {
 		ref={(handle: ViewHandle): void => {
 			props.attach(handle);
 			onSettled((): Cleanup | null => {
-				handle.focus();
+				if (!props.quiet()) { handle.focus(); }
 				return (): void => { props.attach(null); };
 			});
 		}}

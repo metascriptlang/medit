@@ -107,7 +107,7 @@ export class Workbench {
 		let failed: string | null = null;
 		for (const uri of uris) {
 			const key = this.disk.keyOfUri(uri);
-			failed = key === null ? `cannot open ${uri}` : this.load(key as string, false);
+			failed = key === null ? `cannot open ${uri}` : this.load(key as string, this.tabs.active() === null);
 			if (failed !== null) { break; }
 			editors.push((this.file(key as string) as OpenFile).editor);
 		}
@@ -474,6 +474,12 @@ when (testBuild) {
 		assert !bad.ok;
 		if (!bad.ok) { assert bad.error == "cannot open file:///elsewhere/x.ms"; }
 		assert heard.moves == 1 && heard.behind == 1;
+	}
+
+	test "with no tab open the first file a workspace edit reaches is the active one, the rest open behind it" {
+		const [w, _fake, _heard] = bench();
+		const r = w.openBehind(["file:///p/b.ms", "file:///p/c.ms"]);
+		assert r.ok && w.keys().join(",") == "b.ms,c.ms" && w.active() !== null && (w.active() as OpenFile).key == "b.ms";
 	}
 
 	test "a tab number past the last tab picks the last one, and stepping wraps around" {
