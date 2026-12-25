@@ -69,11 +69,15 @@ export function serverPart(attached: boolean, note: string, errors: int32, warni
 	return counted(errors, "error") + counted(warnings, "warning") + (state.byteLength > 0 ? ` · ${state}` : "");
 }
 
+export function markedPath(path: string, dirty: boolean): string {
+	return dirty ? `${path} ●` : path;
+}
+
 // The file's part of the status: its path, a dot while unsaved, then the loud message, or that
 // it is saved.
 export function filePart(path: string, dirty: boolean, loud: string | null, saved: boolean): string {
 	const note = loud !== null ? ` · ${loud as string}` : saved && !dirty ? " · saved" : "";
-	return ` ${path}${dirty ? " ●" : ""}${note}`;
+	return ` ${markedPath(path, dirty)}${note}`;
 }
 
 function placeIn(text: string, ranges: Selections): string {

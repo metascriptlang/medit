@@ -35,8 +35,6 @@ function main(): int32 {
 		...diskHost(root, (command: string): Link | null => processLink(command, root), ownProcessId()),
 		window: desktopWindow(),
 	};
-	// Parked: the title shows no unsaved marker until neon lets an app set its window title,
-	// ~/metascript/.inbox/neon/2026-10-16-haro-window-title-from-an-app.md
 	const opts: DesktopOptions = { ...desktopOptions(`medic ${path}`, 960, 640), font: FONT_PATH };
 	return runWindow(opts, (): NeonNode => App(platform, folder ? null : target)) as int32;
 }

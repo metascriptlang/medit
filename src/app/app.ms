@@ -3,6 +3,8 @@ import { NeonEvent } from "../../../neon/src/render/event";
 import { useKeyboard, useSafeAreaInsets } from "../../../neon/src/render/environment";
 import { createSignal } from "../../../neon/src/core/signal";
 import { createMemo } from "../../../neon/src/core/memo";
+import { createEffect } from "../../../neon/src/core/effect";
+import { Cleanup } from "../../../neon/src/core/types";
 import { Show } from "../../../neon/src/macros/ui/flow";
 import { Void } from "../../../neon/src/components/primitives";
 import { Document } from "../model/core/document";
@@ -16,7 +18,9 @@ import { Closing } from "../model/workspace/closing";
 import { Workspace } from "../model/workspace/workspace";
 import { Session } from "../lsp/session";
 import { offsetOf } from "../lsp/protocol/position";
+import { filePath } from "../lsp/protocol/uri";
 import { projectSymbolProvider } from "../lsp/providers";
+import { markedPath } from "../view/status";
 import { BACKGROUND, PADDING } from "./theme";
 import { OwnWindow, Platform, PlatformContext } from "./platform";
 import { Documents, Item } from "./services/documents";
@@ -60,6 +64,18 @@ export function App(platform: Platform, first: string | null): NeonNode {
 			now: (): float64 => performance.now(),
 		});
 		(own as OwnWindow).guard((): boolean => closing.mayClose());
+		const project = platform.rootUri === null ? null : filePath(platform.rootUri as string);
+		createEffect<string>(
+			(prev: string | null): string => {
+				const key = docs.active();
+				if (key != "") { return `medic ${markedPath(disk.shown(key), docs.item(key).dirty())}`; }
+				return project === null ? "medic" : `medic ${project as string}`;
+			},
+			(title: string, prev: string | null): Cleanup | null => {
+				(own as OwnWindow).setTitle(title);
+				return null;
+			},
+		);
 	}
 	const closeWithoutTab = own === null ? null : (own as OwnWindow).closeWithoutTab;
 	const [width, setWidth] = createSignal<float64>(0);
@@ -287,7 +303,7 @@ when (testBuild) {
 				clip: NO_CLIP,
 				fail: (m: string): void => {},
 				link: (command: string): Link | null => link,
-				rootUri: null,
+				rootUri: "file:///p",
 				processId: null,
 				window: own,
 			};
@@ -392,6 +408,7 @@ when (testBuild) {
 
 	class FakeOwnWindow {
 		readonly asked: string[] = [];
+		readonly titles: string[] = [];
 		answer: int32 = 2;
 		closes: int32 = 0;
 		mayClose: () => boolean = (): boolean => false;
@@ -404,6 +421,7 @@ when (testBuild) {
 					return Result.ok(this.answer);
 				},
 				closeWithoutTab: (): void => { this.closes += 1; },
+				setTitle: (title: string): void => { this.titles.push(title); },
 			};
 		}
 	}
@@ -454,5 +472,22 @@ when (testBuild) {
 		assert own.closes == 0, `closed ${own.closes} times`;
 		holdCloseKey(window);
 		assert own.closes == 1, `closed ${own.closes} times`;
+	}
+
+	test "the window's title names the file in front, marked while it has unsaved text, and the project once no tab is open" {
+		const own = new FakeOwnWindow();
+		const { window } = new AppWindow(own.own());
+		window.type("xy");
+		window.runFromPalette("save");
+		window.runFromPalette("quick open");
+		window.type("b.ms");
+		window.press("Enter");
+		window.type("z");
+		window.runFromPalette("next tab");
+		window.press("w", "", true);
+		window.runFromPalette("save");
+		window.press("w", "", true);
+		const expected = ["a.ms", "a.ms ●", "a.ms", "b.ms", "b.ms ●", "a.ms", "b.ms ●", "b.ms", "/p"];
+		assert own.titles.join("|") == expected.map((t: string): string => `medic ${t}`).join("|"), own.titles.join("|");
 	}
 }

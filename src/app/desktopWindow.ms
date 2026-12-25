@@ -1,6 +1,7 @@
 import {
 	MessageStyle, WindowEventCloseRequested, messageBox, onExitRequested, onWindowEvent, preventClose, preventExit,
 } from "../../../ion/src/index";
+import { setWindowTitle } from "../../../neon/src/platform/ion/window";
 import { CloseQuestion } from "../model/workspace/closing";
 import { OwnWindow } from "./platform";
 
@@ -61,5 +62,6 @@ export function desktopWindow(): OwnWindow {
 			return pressed;
 		},
 		closeWithoutTab: closeWithoutTab(),
+		setTitle: setWindowTitle,
 	};
 }

@@ -5,11 +5,13 @@ import { CloseQuestion } from "../model/workspace/closing";
 import { Disk } from "../model/workspace/disk";
 
 // The app's own window, where it has one. `guard` hands it what answers each request to close, `ask`
-// shows the question over it, and `closeWithoutTab` closes it where the key that closes a tab does so.
+// shows the question over it, `closeWithoutTab` closes it where the key that closes a tab does so, and
+// `setTitle` writes its title bar.
 export interface OwnWindow {
 	guard: (mayClose: () => boolean) => void;
 	ask: (question: CloseQuestion) => Result<int32, string>;
 	closeWithoutTab: (() => void) | null;
+	setTitle: (title: string) => void;
 }
 
 export interface Platform {
