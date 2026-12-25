@@ -1,5 +1,5 @@
 import { NeonNode } from "../../../../../../neon/src/render/node";
-import { NeonEvent } from "../../../../../../neon/src/render/event";
+import { NeonEvent, stopPropagation } from "../../../../../../neon/src/render/event";
 import { Accessor, createSignal } from "../../../../../../neon/src/core/signal";
 import { createMemo } from "../../../../../../neon/src/core/memo";
 import { TextSpan } from "../../../../../../neon/src/render/hostTypes";
@@ -77,7 +77,7 @@ function sameEntries(a: TabEntry[], b: TabEntry[]): boolean {
 }
 
 // The open tabs in one row as wide as the bar, scrolled to keep the active tab in view. A click
-// on a tab activates it and a click on its mark closes it.
+// on a tab activates it and a click on its mark closes it; the bar never takes the focus.
 export function TabBar(props: {
 	tabs: Accessor<Tab[]>;
 	active: Accessor<int32>;
@@ -97,7 +97,8 @@ export function TabBar(props: {
 	return <View
 		style={{ height: grid().rowHeight, backgroundColor: PANEL, pointerEvents: "box-only" }}
 		onLayout={(e: NeonEvent): void => { setWidth(e.width); }}
-		onPointerDown={(e: NeonEvent): void => {
+		onPointerDownCapture={(e: NeonEvent): void => {
+			e.stopPropagation();
 			if (grid().cellWidth <= 0) { return; }
 			const found = hitIn(strip(), Math.floor(e.locationX / grid().cellWidth) as int32);
 			if (found === null) { return; }
@@ -160,9 +161,9 @@ when (testBuild) {
 		flush();
 		assert textsIn(root)[0].startsWith(" a.ms ● " + " b.ms × ");
 		const at = (column: int32): NeonEvent => ({ ...neonEvent("pointerdown"), locationX: column * TEST_GRID.cellWidth + 1 });
-		fireEventWith(bar, "onPointerDown", at(9));
-		fireEventWith(bar, "onPointerDown", at(14));
-		fireEventWith(bar, "onPointerDown", at(40));
+		fireEventWith(bar, "onPointerDownCapture", at(9));
+		fireEventWith(bar, "onPointerDownCapture", at(14));
+		fireEventWith(bar, "onPointerDownCapture", at(40));
 		assert picked.join(",") == "activate 1,close 1";
 		setActive(1);
 		flush();

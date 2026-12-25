@@ -329,4 +329,19 @@ when (testBuild) {
 		}
 		assert fake.stored.join("|") == "c.ms=xsix\n|b.ms=2two\n|a.ms=one\n", fake.stored.join("|");
 	}
+
+	test "a press on the empty part of the tab bar leaves the keys where they are" {
+		const { window, fake } = new AppWindow();
+		window.click(600, 10);
+		window.type("x");
+		window.runFromPalette("quick open");
+		window.click(600, 10);
+		window.type("b.ms");
+		window.press("Enter");
+		window.type("y");
+		window.runFromPalette("save");
+		window.runFromPalette("next tab");
+		window.runFromPalette("save");
+		assert fake.stored.join("|") == "b.ms=ytwo\n|a.ms=xone\n", fake.stored.join("|");
+	}
 }
