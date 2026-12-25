@@ -9,7 +9,7 @@ import { Expander } from "../../../../model/navigation/expand";
 import { Folds } from "../../../../model/navigation/folds";
 import { Palette } from "../../../../model/workspace/palette";
 import { Workspace, noWorkspace } from "../../../../model/workspace/workspace";
-import { KeyPlatform, KeyPress, completionKeymap, defaultKeymap, listKeymap, signatureKeymap } from "../../../../input/keymap";
+import { KeyPlatform, KeyPress, completionKeymap, defaultKeymap, isModifier, listKeymap, signatureKeymap } from "../../../../input/keymap";
 import { Take, routed } from "../../../../input/keyRoute";
 import { Clip, Context, commands, insertText } from "../../../../commands/index";
 import { workspaceCommands } from "../../../../commands/workspaceCommands";
@@ -219,6 +219,7 @@ export function createEditorCommands(parts: CommandParts): EditorCommands {
 	return {
 		run,
 		key: (key: KeyPress, text: string): boolean => {
+			if (isModifier(key)) { return false; }
 			hover.hide();
 			notes.quiet();
 			const chording = keymap.pendingChords() != "";
@@ -251,6 +252,8 @@ when (testBuild) {
 	import { Document } from "../../../../model/core/document";
 	import { noWorkspace } from "../../../../model/workspace/workspace";
 	import { Place } from "../../../../model/assist/references";
+	import { Severity } from "../../../../model/assist/diagnostics";
+	import { SERVES_ALL, initialized, reply } from "../../../../lsp/testing";
 	import { fenceHighlighter } from "../../../../syntax/fences";
 	import { Grid } from "../../ui/grid";
 	import { createFinder } from "../find/finder";
@@ -267,11 +270,11 @@ when (testBuild) {
 		said: string[] = [];
 	}
 
-	function partsOf(editor: Editor, failures: Failures): CommandParts {
+	function partsOf(editor: Editor, failures: Failures, session: Session | null = null): CommandParts {
 		const folds = new Folds(null);
 		const ticks = createEditorTicks(editor, folds);
 		const notes = createNotes();
-		const assists = createAssists(editor, null, notes.tell, (p: Place): string | null => null, (from: int32, to: int32): void => {});
+		const assists = createAssists(editor, session, notes.tell, (p: Place): string | null => null, (from: int32, to: int32): void => {});
 		const viewport = createViewport(editor, folds, assists.hints, assists.hintsSeen, ticks);
 		const surface: Surface = {
 			doc: editor.doc,
@@ -291,7 +294,7 @@ when (testBuild) {
 			history: createHistory(editor, ticks, viewport, (): boolean => false),
 			goTo: createGoTo(editor, folds, ticks, viewport, (): void => {}),
 			finder: createFinder(editor),
-			session: null,
+			session,
 			workspace: noWorkspace(),
 			clip: { write: (text: string): void => {}, read: (done: (text: string) => void): void => {} },
 			save: (text: string): string | null => null,
@@ -334,5 +337,39 @@ when (testBuild) {
 		run.run("nextDiagnostic");
 		flush();
 		assert parts.notes.loud() == "no diagnostics";
+	}
+
+	test "a modifier pressed alone leaves an open list, the outline, the hover card and a notice, and the next key closes them" {
+		const [server, wire] = initialized(SERVES_ALL);
+		const editor = new Editor(new Document("let ab = 1;\nab\nab\n"));
+		const session = new Session(server, "server", editor.doc, "file:///a.ms", "metascript", (): string => "", (s: Session): void => {});
+		const [parts, run] = createRoot<[CommandParts, EditorCommands]>((d: () => void): [CommandParts, EditorCommands] => {
+			const p = partsOf(editor, new Failures(), session);
+			return [p, createEditorCommands(p)];
+		});
+		parts.viewport.resize({ columns: 40, rows: 10 });
+		const { references, actions, outline } = parts.assists;
+		const at = (line: int32): string => `{"start":{"line":${line},"character":0},"end":{"line":${line},"character":2}}`;
+		const popups: Array<[string, string, () => boolean]> = [
+			["findReferences", `[{"uri":"file:///a.ms","range":${at(1)}},{"uri":"file:///a.ms","range":${at(2)}}]`, (): boolean => references.shown()],
+			["codeActions", "[{\"title\":\"fix\"}]", (): boolean => actions.shown()],
+			["outline", `[{"name":"ab","kind":13,"range":${at(0)},"selectionRange":${at(0)}}]`, (): boolean => outline.shown()],
+		];
+		const lost: string[] = [];
+		for (const [command, answer, shown] of popups) {
+			run.run(command);
+			server.receive(reply(parseInt(wire.last().split("\"id\":")[1]) as int32, answer));
+			parts.hover.show({ from: 0, to: 3, severity: Severity.Error, message: "unused", source: "", unnecessary: false, raw: "" });
+			parts.notes.tell("told");
+			for (const modifier of ["ShiftLeft", "ControlRight", "AltLeft", "MetaRight", "Fn"]) { assert !run.key(press(modifier, false), ""); }
+			flush();
+			if (!shown()) { lost.push(command); }
+			if (parts.hover.at() === null) { lost.push("hover card"); }
+			if (parts.notes.loud() === null) { lost.push("notice"); }
+			run.key(press("F24", false), "");
+			flush();
+			assert !shown() && parts.hover.at() === null && parts.notes.loud() === null, command;
+		}
+		assert lost.join(", ") == "", lost.join(", ");
 	}
 }

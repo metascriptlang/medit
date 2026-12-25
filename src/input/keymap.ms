@@ -35,6 +35,14 @@ export function chordOf(k: KeyPress): string {
 		(k.shift ? "shift+" : "") + key;
 }
 
+export function isModifier(k: KeyPress): boolean {
+	return match (k.key) {
+		"ShiftLeft" | "ShiftRight" | "ControlLeft" | "ControlRight" => true,
+		"AltLeft" | "AltRight" | "MetaLeft" | "MetaRight" | "Fn" => true,
+		_ => false,
+	};
+}
+
 // The key a press stands for. The text system of a Mac and an iPad reads these control chords as
 // the arrows and the delete keys, in every field and list.
 export function keyMeant(k: KeyPress, platform: KeyPlatform): KeyPress {
@@ -79,6 +87,7 @@ export class Keymap {
 	}
 
 	feed(k: KeyPress): Resolution {
+		if (isModifier(k)) { return { outcome: Outcome.Unbound, command: "" }; }
 		const chord = chordOf(k);
 		const sequence = this.pending == "" ? chord : `${this.pending} ${chord}`;
 		const command = this.bindings.get(sequence);
@@ -268,6 +277,23 @@ test "a three-chord sequence waits on both of its prefixes" {
 	const done = m.feed(press("c", false, false));
 	assert done.outcome == Outcome.Run && done.command == "abc";
 	assert m.pendingChords() == "";
+}
+
+test "on every platform a modifier pressed alone starts no chord and keeps a begun one, which a wrong key still cancels" {
+	const modifiers = ["ShiftLeft", "ShiftRight", "ControlLeft", "ControlRight", "AltLeft", "AltRight", "MetaLeft", "MetaRight", "Fn"];
+	for (const platform of [KeyPlatform.Other, KeyPlatform.Apple]) {
+		const m = defaultKeymap([], platform);
+		const apple = platform == KeyPlatform.Apple;
+		const at = (key: string): KeyPress => ({ key, ctrl: !apple, alt: false, shift: false, meta: apple });
+		for (const modifier of modifiers) {
+			assert chord(m, at(modifier)) == "Unbound" && m.pendingChords() == "", modifier;
+			assert chord(m, at("k")) == "Pending" && chord(m, at(modifier)) == "Unbound", modifier;
+			assert chord(m, at("/")) == "toggleBlockComments", modifier;
+			const _begun = m.feed(at("k"));
+			const _alone = m.feed(at(modifier));
+			assert chord(m, at("q")) == "Cancelled" && chord(m, at("/")) == "toggleComments", modifier;
+		}
+	}
 }
 
 test "binding over a prefix or under a binding is refused" {
