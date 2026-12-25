@@ -193,9 +193,13 @@ Run from the repository root: fonts are loaded by relative path.
   directory, the working directory Void's driver sets. An APK asset has no path, so the Android
   entry reads its font with `readResource` and hands Neon the bytes; on Android `runCanvas`
   returns while the activity runs, so nothing may exit after it.
-- Drive the web build headless: `node scripts/webDrive.mjs <url> <outDir> <step>...` (steps in its
-  header; `hold:ctrl` keeps a modifier down across the steps that follow, as the ctrl+tab switcher
-  needs). CDP `insertText` outside a composition is dropped by void's web input; type with `type:`.
+- Drive the web build: `node scripts/webDrive.mjs <url> <outDir> <step>...` (steps in its header; `hold:ctrl`
+  keeps a modifier down across the steps that follow, as the ctrl+tab switcher needs). It runs in a
+  background tab of Aside, the person's own browser, so it needs Aside open, takes no focus and closes its
+  tab at the end; a run lasts at most 120 s, and it exits 1 when a step fails or the page throws. The
+  person's extensions run in that tab: Vimium has to exclude `http://127.0.0.1*`, else the script refuses
+  Escape and any key pressed while no text field has the focus. `compose:` sends the page composition
+  events, not the browser's own input method.
 - Drive the desktop build: `pwsh scripts/desktopDrive.ps1 out/medic.exe <file> <outDir> <step>...`
   (steps in its header, named as in `webDrive.mjs`). It sends messages to medic's own window, so the
   window needs no focus and the screenshots show only that window; keys reach the editor only after
@@ -207,4 +211,5 @@ Run from the repository root: fonts are loaded by relative path.
 headless rest) because a build per file took about an hour on a loaded host, 2026-12-24; the bridge's
 `node --test scripts/lspBridgeFiles.test.mjs`; the open bench at 100 MB; then both builds above. Names
 of its parts (`tests bridge bench desktop gl wgpu`) run only those, so a land can spread them over hosts.
-WebGPU has no adapter in headless Chrome on this machine, so it builds but renders only in a headed browser.
+WebGPU has no adapter in headless Chrome on this machine; in Aside the wgpu build renders, so check it
+with `scripts/webDrive.mjs` and `?wgpu`.
