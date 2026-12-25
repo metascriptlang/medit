@@ -2,10 +2,10 @@
 //   node scripts/webDrive.mjs <url> <outDir> <step>...
 // Steps: wait:<ms>  shot:<name>  wheel:<deltaY>  hwheel:<deltaX>  key:[ctrl+][meta+][alt+][shift+]<key>[*n]  type:<text> (keypresses)  text:<text> (insertText)
 //        compose:<text>  commit:<text>  click:<x>,<y>[,<count>][,alt|shift]  drag:<x1>,<y1>,<x2>,<y2>[,<moves>]
-//        move:<x>,<y> (no button held)  hold:ctrl|alt|shift  release:ctrl|alt|shift (keys between carry it)
+//        move:<x>,<y> (no button held)  hold:ctrl|meta|alt|shift  release:ctrl|meta|alt|shift (keys between carry it)
 // Exits 1 when a step fails, when the page throws, and when the run outlasts the time Aside gives it.
-import { execFileSync, spawnSync } from "node:child_process";
-import { rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const ASIDE_LIMIT_MS = 120_000;
@@ -48,6 +48,7 @@ async function drive(url, steps, times, mark) {
 		const thrown = await tab.evaluate(() => {
 			if (!window.webDriveThrown) {
 				const list = window.webDriveThrown = [];
+				// Aside has no pixel ratio setting and keeps the screen's; at 2 the text lands on other pixels than the steps name.
 				Object.defineProperty(window, "devicePixelRatio", { value: 1 });
 				document.documentElement.style.imageRendering = "pixelated";
 				addEventListener("error", (e) => list.push(e.error?.stack ?? e.message));
@@ -55,6 +56,7 @@ async function drive(url, steps, times, mark) {
 			}
 			return window.webDriveThrown.splice(0);
 		});
+		// Awaited one after the other, these lost 36 of 430 lines of a page that logs all the time.
 		const [logs] = await Promise.all([tab.console.logs(), tab.console.clear()]);
 		for (const { level, message } of logs) report({ level, message });
 		for (const message of thrown) report({ thrown: message });
@@ -82,11 +84,12 @@ async function drive(url, steps, times, mark) {
 		});
 	}
 
+	// Vimium leaves a focused text field its keys, except Escape and ctrl+[; anywhere else a key runs a command on the person's tabs.
 	async function refuseTakenKey(key) {
 		if (!extensionTakesKeys) return;
 		const inField = await tab.evaluate(() => document.activeElement.matches("textarea, input, [contenteditable]"));
 		const leavesField = key === "Escape" || (key === "[" && held.has("ctrl"));
-		if (!inField || leavesField) throw new Error(`an extension of this browser, such as Vimium, would take the key ${key}: exclude ${new URL(url).origin}/* in its options`);
+		if (!inField || leavesField) throw new Error(`an extension of this browser, such as Vimium, would take the key ${key}: exclude http://${new URL(url).hostname}* in its options`);
 	}
 
 	async function holding(names, act) {
@@ -97,6 +100,7 @@ async function drive(url, steps, times, mark) {
 	}
 
 	async function hold(name) {
+		if (!MODIFIERS[name]) throw new Error(`no modifier named ${name}`);
 		await keyboard.down(MODIFIERS[name]);
 		held.add(name);
 	}
@@ -120,6 +124,18 @@ async function drive(url, steps, times, mark) {
 		composing = !ends;
 	}
 
+	// Aside's screenshots are JPEG whatever type they are asked for.
+	async function pngOfJpeg(jpeg) {
+		const image = new Image();
+		image.src = `data:image/jpeg;base64,${jpeg}`;
+		await image.decode();
+		const canvas = document.createElement("canvas");
+		canvas.width = image.width;
+		canvas.height = image.height;
+		canvas.getContext("2d").drawImage(image, 0, 0);
+		return canvas.toDataURL("image/png").split(",")[1];
+	}
+
 	async function wheel(deltaX, deltaY) {
 		await mouse.move(400, 300);
 		await mouse.wheel(deltaX, deltaY);
@@ -127,7 +143,10 @@ async function drive(url, steps, times, mark) {
 
 	const run = {
 		wait: (ms) => sleep(Number(ms)),
-		shot: async (name) => report({ shot: name, jpeg: Buffer.from(await tab.screenshot({ scale: "css" })).toString("base64") }),
+		shot: async (name) => {
+			const jpeg = Buffer.from(await tab.screenshot({ scale: "css" })).toString("base64");
+			report({ shot: name, png: await tab.evaluate(pngOfJpeg, jpeg) });
+		},
 		wheel: (deltaY) => wheel(0, Number(deltaY)),
 		hwheel: (deltaX) => wheel(Number(deltaX), 0),
 		hold,
@@ -193,14 +212,6 @@ async function drive(url, steps, times, mark) {
 	}
 }
 
-function saveShot(name, jpeg) {
-	const taken = join(outDir, `${name}.jpg`);
-	writeFileSync(taken, Buffer.from(jpeg, "base64"));
-	execFileSync("sips", ["-s", "format", "png", taken, "--out", join(outDir, `${name}.png`)], { stdio: "ignore" });
-	rmSync(taken);
-	console.log(`shot ${name}`);
-}
-
 const [url, outDir, ...steps] = process.argv.slice(2);
 const parsed = steps.map(parseStep);
 const waits = parsed.reduce((sum, step) => sum + waitsOf(step), TIMES.load);
@@ -222,8 +233,10 @@ for (const line of `${aside.stdout}\n${aside.stderr}`.split("\n")) {
 	}
 	const entry = JSON.parse(line.slice(MARK.length));
 	if (entry.step) last = entry.step;
-	else if (entry.shot) saveShot(entry.shot, entry.jpeg);
-	else if (entry.level) console.log(entry.level === "log" ? "page:" : `page ${entry.level === "warn" ? "warning" : entry.level}:`, entry.message);
+	else if (entry.shot) {
+		writeFileSync(join(outDir, `${entry.shot}.png`), Buffer.from(entry.png, "base64"));
+		console.log(`shot ${entry.shot}`);
+	} else if (entry.level) console.log(entry.level === "log" ? "page:" : `page ${entry.level === "warn" ? "warning" : entry.level}:`, entry.message);
 	else if (entry.thrown) {
 		throws++;
 		console.log("page exception:", entry.thrown);
