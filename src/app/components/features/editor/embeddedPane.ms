@@ -2,6 +2,7 @@ import { NeonNode } from "../../../../../../neon/src/render/node";
 import { Host, HostNode } from "../../../../../../neon/src/render/host";
 import { View } from "../../../../../../neon/src/components/primitives";
 import { DEFAULT_LOOK, Look, LookContext } from "../../../theme";
+import { Backdrop } from "../../ui/backdrop";
 import { CellGrid } from "../../ui/grid";
 import { EditorPane, EditorPaneProps } from "./editorPane";
 
@@ -28,6 +29,7 @@ export function EmbeddedPane(props: EmbeddedPaneProps): NeonNode {
 				backgroundColor: look.background,
 				overflow: "hidden",
 			}}>
+			<Backdrop />
 			<CellGrid>{pane}</CellGrid>
 		</View>
 	</LookContext>;
@@ -41,6 +43,7 @@ when (testBuild) {
 	import { VoidWindow } from "../../ui/voidWindow";
 	import { KeyPlatform } from "../../../../input/keymap";
 	import { KeysContext } from "../../../keys";
+	import { NeonEvent } from "../../../../../../neon/src/render/event";
 	import { flush } from "../../../../../../neon/src/core/runtime";
 	import { Accessor, createSignal } from "../../../../../../neon/src/core/signal";
 	import { FontFaces } from "../../../../../../neon/src/render/fontFaces";
@@ -109,6 +112,43 @@ when (testBuild) {
 		assert grownEnd > barEnd && moved >= grownEnd, `the match is drawn at ${moved}, the bar ends at ${grownEnd}`;
 		w.press("Escape");
 		assert w.boxOf("needle").y == top;
+	}
+
+	test "a press on the status line or the margin leaves the keys with the text, and the views around the pane hear it" {
+		const editor = editorFor("a.txt", "");
+		let heard = 0;
+		const w = new VoidWindow(<View style={{ flexGrow: 1 }} onPointerDown={(e: NeonEvent): void => { heard += 1; }}>
+			<EmbeddedPane editor={editor} path="a.txt" clip={{
+				write: (copied: string): void => {},
+				read: (done: (pasted: string) => void): void => {},
+			}} />
+		</View>);
+		const status = w.boxOf(" a.txt").y + 3;
+		w.click(300, status);
+		w.type("s");
+		w.click(300, 2);
+		w.type("m");
+		assert editor.doc.text() == "sm", editor.doc.text();
+		assert heard == 2;
+	}
+
+	test "a press on the find bar's note, its edge or a toggle leaves the keys with its field, and the toggle turns" {
+		const w = windowOf(editorFor("a.txt", "a ab abc abcd ABCD\n"));
+		w.press("F3");
+		w.type("a");
+		const note = w.boxOf("1 of 5");
+		const y = note.y + 5;
+		w.click(note.x + 3, y);
+		w.type("b");
+		assert w.boxOf("1 of 4").y == note.y;
+		w.click(note.x - 3, y);
+		w.type("c");
+		assert w.boxOf("1 of 3").y == note.y;
+		const noteCell = (DEFAULT_LOOK.fontSize - 2) * 0.6;
+		w.click(note.x + "1 of 3   A".length * noteCell, y);
+		assert w.boxOf("1 of 2").y == note.y;
+		w.type("d");
+		assert w.boxOf("1 of 1").y == note.y;
 	}
 
 	test "Enter that closes the go to line bar or the rename field gives the keys back to the text" {

@@ -26,6 +26,7 @@ import { OwnWindow, Platform, PlatformContext } from "./platform";
 import { Documents, Item } from "./services/documents";
 import { NoticeContext } from "./services/notices";
 import { WorkspaceContext } from "./services/workspace";
+import { Backdrop } from "./components/ui/backdrop";
 import { CellGrid } from "./components/ui/grid";
 import { Tab, TabBar } from "./components/features/tabs/tabBar";
 import { EditorStack } from "./components/features/tabs/editorStack";
@@ -147,6 +148,7 @@ export function App(platform: Platform, first: string | null): NeonNode {
 		paddingBottom: PADDING + Math.max(insets().bottom, keyboard().height),
 		paddingLeft: PADDING + insets().left,
 	}}>
+		<Backdrop />
 		<PlatformContext value={platform}>
 		<NoticeContext value={docs.notices}>
 		<WorkspaceContext value={workspace}>
@@ -404,6 +406,14 @@ when (testBuild) {
 		window.runFromPalette("next tab");
 		window.runFromPalette("save");
 		assert fake.stored.join("|") == "b.ms=ytwo\n|a.ms=xone\n", fake.stored.join("|");
+	}
+
+	test "a press on the window's margin leaves the keys with the text" {
+		const { window, fake } = new AppWindow();
+		window.click(300, 2);
+		window.type("x");
+		window.runFromPalette("save");
+		assert fake.stored.join("|") == "a.ms=xone\n", fake.stored.join("|");
 	}
 
 	class FakeOwnWindow {

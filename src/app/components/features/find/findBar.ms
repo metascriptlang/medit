@@ -8,6 +8,7 @@ import { Text, TextInputHandle, View } from "../../../../../../neon/src/componen
 import { TextSpan } from "../../../../../../neon/src/render/hostTypes";
 import { searchKey, useKeys, withAlt, withCommand } from "../../../keys";
 import { Look, useLook } from "../../../theme";
+import { Backdrop, keepFocus } from "../../ui/backdrop";
 import { Field } from "../../ui/field";
 import { Box, NO_BOX } from "../../ui/overlay";
 import { toggleSpan } from "../../content/rowSpans";
@@ -98,6 +99,7 @@ export function FindBar(props: {
 				gap: 4,
 				backgroundColor: look.panel,
 			}}>
+			<Backdrop />
 			<Field
 				value={finder.query()}
 				placeholder="Find"
@@ -116,10 +118,12 @@ export function FindBar(props: {
 					onKeyDown={replaceKey}
 				/>
 			</Show>
-			<Text
-				style={{ fontSize: look.fontSize - NOTE_SMALLER, fontFamily: look.fontFamily, color: look.muted }}
-				spans={status(look, finder, props.moved)}
-			/>
+			<View onPointerDown={keepFocus}>
+				<Text
+					style={{ fontSize: look.fontSize - NOTE_SMALLER, fontFamily: look.fontFamily, color: look.muted }}
+					spans={status(look, finder, props.moved)}
+				/>
+			</View>
 		</View>
 	</Show>;
 }

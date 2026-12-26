@@ -6,6 +6,7 @@ import { Document } from "../../../../model/core/document";
 import { Session } from "../../../../lsp/session";
 import { caretPlace, filePart, serverPart, statusLine } from "../../../../view/status";
 import { useLook } from "../../../theme";
+import { keepFocus } from "../../ui/backdrop";
 import { useGrid } from "../../ui/grid";
 import { createTick } from "../../ui/tracked";
 import { LineRow, Row } from "../../content/lineRow";
@@ -52,7 +53,7 @@ export function StatusBar(props: {
 		const loud = help === null && notes.loud() !== null;
 		return { spans: [{ text: statusLine(left, right, props.columns()), style: { color: loud ? look.caret : look.muted } }] };
 	});
-	return <View style={{ height: grid().rowHeight, backgroundColor: look.panel }}>
+	return <View style={{ height: grid().rowHeight, backgroundColor: look.panel }} onPointerDown={keepFocus}>
 		<LineRow row={row()} />
 	</View>;
 }
