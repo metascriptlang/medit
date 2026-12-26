@@ -12,7 +12,7 @@ import { Fold, shownEnd, shownLine } from "../../../../model/navigation/foldQuer
 import { Viewport, centered, revealed, revealedCell, resized, scrolledBy, nudged, shifted, slid, wheeled } from "../../../../view/viewport";
 import { VisualRow, cellIn, rowIndexOf, rowsOf } from "../../../../view/wrap";
 import { Frame, firstOffset, framed, gutterWidth, lastOffset, originAfter, widest } from "../../../../view/frame";
-import { Fit } from "../../../../view/pointer";
+import { Cover, Fit } from "../../../../view/pointer";
 import { createHeld } from "../../ui/tracked";
 import { EditorTicks } from "./editorTicks";
 
@@ -29,6 +29,7 @@ export interface ViewportState {
 	wrapWidth: () => int32;
 	sized: () => boolean;
 	resize: (fit: Fit) => void;
+	cover: (cover: Cover) => void;
 	set: (next: Viewport) => void;
 	toggleWrap: () => void;
 	scroll: (rows: int32) => void;
@@ -38,13 +39,15 @@ export interface ViewportState {
 	pan: (rows: float64, cols: float64) => boolean;
 	center: (line: int32) => void;
 	reveal: () => void;
+	revealDragged: () => void;
 }
 
 const TOP: Viewport = { line: 0, sub: 0, left: 0, rows: 0, cols: 0, pending: 0, pendingCols: 0 };
 
 function sameView(a: Viewport, b: Viewport): boolean {
 	return a.line == b.line && a.sub == b.sub && a.left == b.left && a.rows == b.rows && a.cols == b.cols &&
-		a.pending == b.pending && a.pendingCols == b.pendingCols;
+		a.pending == b.pending && a.pendingCols == b.pendingCols &&
+		a.coveredRows == b.coveredRows && a.coveredFrom == b.coveredFrom;
 }
 
 export function createViewport(editor: Editor, folds: Folds, hints: InlayHints, hintsSeen: Accessor<int32>, ticks: EditorTicks): ViewportState {
@@ -53,6 +56,7 @@ export function createViewport(editor: Editor, folds: Folds, hints: InlayHints, 
 	onCleanup((): void => { doc.release(top); });
 	const pos = createHeld<Viewport>(TOP, (a: Viewport, b: Viewport): boolean => false);
 	const size = createHeld<Fit>({ columns: 0, rows: 0 }, (a: Fit, b: Fit): boolean => a.columns == b.columns && a.rows == b.rows);
+	const cover = createHeld<Cover>({ rows: 0, column: 0 }, (a: Cover, b: Cover): boolean => a.rows == b.rows && a.column == b.column);
 	const wrap = createHeld<boolean>(false);
 	let centerOnSize = -1;
 	const shown = (): Fold[] => folds.shown(doc);
@@ -71,8 +75,16 @@ export function createViewport(editor: Editor, folds: Folds, hints: InlayHints, 
 		const first = doc.shownLine(fs, line);
 		return [first, doc.lineOf(doc.shownEnd(fs, first))];
 	};
-	const normal = (v: Viewport): Viewport => v.resized(size.now().rows, cols(), doc.lineCount(), rowsIn, spanOf);
+	const normal = (v: Viewport): Viewport => {
+		const { rows, column } = cover.now();
+		const covered: Viewport = { ...v, coveredRows: rows, coveredFrom: column - gutterWidth(doc.lineCount()) };
+		return covered.resized(size.now().rows, cols(), doc.lineCount(), rowsIn, spanOf);
+	};
 	const now = (): Viewport => normal({ ...pos.now(), line: doc.lineOf(doc.resolve(top)) });
+	const dragged = (): Viewport => {
+		const v = now();
+		return { ...v, coveredRows: Math.max(0, -v.sub) };
+	};
 	const set = (next: Viewport): void => {
 		const v = normal(next);
 		doc.release(top);
@@ -91,6 +103,7 @@ export function createViewport(editor: Editor, folds: Folds, hints: InlayHints, 
 		hintsSeen();
 		wrap.value();
 		size.value();
+		cover.value();
 		pos.value();
 		return now();
 	}, { equals: sameView });
@@ -115,6 +128,15 @@ export function createViewport(editor: Editor, folds: Folds, hints: InlayHints, 
 			return;
 		}
 		set(now().centered(line, doc.lineCount(), rowsIn, spanOf));
+	};
+	const revealing = (v: Viewport): Viewport => {
+		const head = editor.selections.primaryRange().head;
+		const line = doc.shownLine(shown(), doc.lineOf(head));
+		const rows = lineRows(line);
+		const k = rowIndexOf(rows, head);
+		const cell = cellIn(doc, rows[k], head, lineHints(line), shown());
+		const across = wrap.now() ? v : v.revealedCell(cell);
+		return across.revealed(line, k, doc.lineCount(), rowsIn, spanOf, cell);
 	};
 	return {
 		view,
@@ -142,13 +164,19 @@ export function createViewport(editor: Editor, folds: Folds, hints: InlayHints, 
 				center(line);
 			}
 		},
+		cover: (next: Cover): void => {
+			const was = now();
+			const caretInSight = sameView(revealing(was), was);
+			cover.set(next);
+			if (caretInSight) { set(revealing(now())); }
+		},
 		set,
 		toggleWrap: (): void => {
 			wrap.set(!wrap.now());
 			set({ ...now(), sub: 0, left: 0 });
 		},
 		scroll: (rows: int32): void => { set(now().scrolledBy(rows, doc.lineCount(), rowsIn, spanOf)); },
-		nudge: (rows: float64): void => { set(now().nudged(rows, doc.lineCount(), rowsIn, spanOf)); },
+		nudge: (rows: float64): void => { set(dragged().nudged(rows, doc.lineCount(), rowsIn, spanOf)); },
 		wheel: (notches: float64): boolean => {
 			const was = now();
 			const next = was.wheeled(notches, doc.lineCount(), rowsIn, spanOf);
@@ -172,13 +200,11 @@ export function createViewport(editor: Editor, folds: Folds, hints: InlayHints, 
 		center,
 		reveal: (): void => {
 			const _opened = folds.reveal(editor);
-			const head = editor.selections.primaryRange().head;
-			const line = doc.shownLine(shown(), doc.lineOf(head));
-			const rows = lineRows(line);
-			const k = rowIndexOf(rows, head);
-			let next = now().revealed(line, k, doc.lineCount(), rowsIn, spanOf);
-			if (!wrap.now()) { next = next.revealedCell(cellIn(doc, rows[k], head, lineHints(line), shown())); }
-			set(next);
+			set(revealing(now()));
+		},
+		revealDragged: (): void => {
+			const _opened = folds.reveal(editor);
+			set(revealing(dragged()));
 		},
 	};
 }
@@ -240,6 +266,29 @@ when (testBuild) {
 		v.reveal();
 		flush();
 		assert v.view().line == 71 && v.frame().rows[9].line == 80;
+	}
+
+	test "a bar over the text brings the caret clear of it as it opens and grows, not back to a view scrolled away, and leaves no blank row when it closes" {
+		const editor = new Editor(new Document(`${"x".repeat(60)}\n`.repeat(100)));
+		const v = viewportOf(editor);
+		v.resize({ columns: 80, rows: 10 });
+		const caretRow = (): int32 => v.frameNow().rowHolding(editor.selections.primaryRange().head);
+		editor.select(single(20));
+		v.cover({ rows: 3, column: 40 });
+		assert caretRow() == 0;
+		editor.select(single(50));
+		v.reveal();
+		assert caretRow() == 3 && v.now().sub == -3;
+		v.cover({ rows: 5, column: 40 });
+		assert caretRow() == 5;
+		v.cover({ rows: 0, column: 0 });
+		flush();
+		assert caretRow() == 0 && v.frame().rows[0].cell == 0;
+		v.scroll(30);
+		v.cover({ rows: 3, column: 40 });
+		assert v.now().line == 30;
+		v.reveal();
+		assert caretRow() == 3;
 	}
 
 	test "the top row stays on its text through edits above it, whichever editor makes or undoes them, and a scroll goes on from there" {

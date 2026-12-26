@@ -1,4 +1,4 @@
-import { onSettled } from "../../../../../../neon/src/core/effect";
+import { createEffect, onSettled } from "../../../../../../neon/src/core/effect";
 import { Accessor } from "../../../../../../neon/src/core/signal";
 import { Cleanup } from "../../../../../../neon/src/core/types";
 import { NeonNode } from "../../../../../../neon/src/render/node";
@@ -9,6 +9,7 @@ import { TextSpan } from "../../../../../../neon/src/render/hostTypes";
 import { searchKey, useKeys, withAlt, withCommand } from "../../../keys";
 import { Look, useLook } from "../../../theme";
 import { Field } from "../../ui/field";
+import { Box, NO_BOX } from "../../ui/overlay";
 import { toggleSpan } from "../../content/rowSpans";
 import { Finder } from "./finder";
 
@@ -33,6 +34,7 @@ export function FindBar(props: {
 	room: Accessor<float64>;
 	moved: () => void;
 	closed: () => void;
+	covers: (box: Box) => void;
 }): NeonNode {
 	const finder = props.finder;
 	const look = useLook();
@@ -77,8 +79,16 @@ export function FindBar(props: {
 		}
 		e.stopPropagation();
 	};
+	createEffect<boolean>(
+		(prev: boolean | null): boolean => finder.shown(),
+		(shown: boolean, prev: boolean | null): Cleanup | null => {
+			if (!shown) { props.covers(NO_BOX); }
+			return null;
+		},
+	);
 	return <Show when={finder.shown()}>
 		<View
+			onLayout={(e: NeonEvent): void => { props.covers({ x: e.x, y: e.y, width: e.width, height: e.height }); }}
 			style={{
 				position: "absolute",
 				top: 0,

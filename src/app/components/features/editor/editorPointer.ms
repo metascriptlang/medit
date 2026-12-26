@@ -146,7 +146,7 @@ export function createEditorPointer(parts: PointerParts): EditorPointer {
 			drag(editor, gesture as Gesture, offsetAt(doc, viewport.frameNow(), e.locationX, e.locationY, grid.cellWidth, grid.rowHeight));
 			signer.moved(null);
 			occurrences.moved();
-			viewport.reveal();
+			viewport.revealDragged();
 		},
 		released: (e: NeonEvent): void => { gesture = null; },
 		wheeled: (e: NeonEvent): void => {
@@ -208,6 +208,21 @@ when (testBuild) {
 
 	function at(type: string, x: float64, y: float64, pressed: boolean): NeonEvent {
 		return { ...neonEvent(type), button: pressed ? PRIMARY_BUTTON : 0, pressed, locationX: x, locationY: y };
+	}
+
+	test "a drag beside or under the find bar leaves the text where it is, and stops at the first line" {
+		const editor = new Editor(new Document("alpha beta\n".repeat(100)));
+		const [pointer, viewport] = pointerOn(editor);
+		viewport.resize({ columns: 40, rows: 10 });
+		viewport.scroll(20);
+		viewport.cover({ rows: 3, column: 10 });
+		const textX = gutterWidth(100) * 10.0;
+		pointer.pressed(at("pointerdown", textX + 60, 45, true));
+		pointer.moved(at("pointermove", textX + 70, 45, true));
+		assert viewport.now().line == 20 && editor.selections.primaryRange().head == 22 * 11 + 7;
+		viewport.scroll(-20);
+		pointer.moved(at("pointermove", textX + 70, -200, true));
+		assert viewport.now().sub == 0 && editor.selections.primaryRange().head == 7;
 	}
 
 	test "a press places the cursor, a second press selects the word, a drag extends it, and a wheel scrolls by notches, a pan by pixels" {

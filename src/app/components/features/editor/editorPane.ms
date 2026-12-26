@@ -5,6 +5,7 @@ import { createEffect } from "../../../../../../neon/src/core/effect";
 import { onCleanup } from "../../../../../../neon/src/core/cleanup";
 import { Cleanup } from "../../../../../../neon/src/core/types";
 import { Show } from "../../../../../../neon/src/macros/ui/flow";
+import { PixelRatio } from "../../../../../../neon/src/api/pixelRatio";
 import { TextInputHandle, View, ViewHandle } from "../../../../../../neon/src/components/primitives";
 import { Editor } from "../../../../model/core/editor";
 import { Edit } from "../../../../model/core/document";
@@ -19,7 +20,8 @@ import { Syntax } from "../../../../syntax/syntax";
 import { fenceHighlighter } from "../../../../syntax/fences";
 import { Session } from "../../../../lsp/session";
 import { rowHolding } from "../../../../view/frame";
-import { Box } from "../../ui/overlay";
+import { Cover, coverIn } from "../../../../view/pointer";
+import { Box, NO_BOX } from "../../ui/overlay";
 import { useGrid } from "../../ui/grid";
 import { useKeys } from "../../../keys";
 import { CompletionPopup, MenuShown, createCompletionPlace } from "../completion/completionPopup";
@@ -115,6 +117,7 @@ export function EditorPane(props: EditorPaneProps): NeonNode {
 	const { completer, signer, references, actions, outline } = assists;
 	const viewport = createViewport(editor, folds, assists.hints, assists.hintsSeen, ticks);
 	const [area, setArea] = createSignal<Area>({ width: 0, height: 0 });
+	const [findBox, setFindBox] = createSignal<Box>(NO_BOX);
 	const surface: Surface = { doc, frame: viewport.frame, grid: useGrid(), area };
 	const hover = createHover(session, surface, highlight);
 	const history = createHistory(editor, ticks, viewport, (): boolean => outline.shown() || references.shown());
@@ -200,6 +203,18 @@ export function EditorPane(props: EditorPaneProps): NeonNode {
 			return null;
 		},
 	);
+	createEffect<Cover>(
+		(prev: Cover | null): Cover => {
+			const { cellWidth, rowHeight } = surface.grid();
+			const box = findBox();
+			if (cellWidth <= 0 || rowHeight <= 0) { return { rows: 0, column: 0 }; }
+			return coverIn(box.x, box.y + box.height, cellWidth, rowHeight, PixelRatio.get());
+		},
+		(cover: Cover, prev: Cover | null): Cleanup | null => {
+			viewport.cover(cover);
+			return null;
+		},
+	);
 	createEffect<string>(
 		(prev: string | null): string => told(),
 		(message: string, prev: string | null): Cleanup | null => {
@@ -240,7 +255,7 @@ export function EditorPane(props: EditorPaneProps): NeonNode {
 				<ListPopup doc={doc} references={references} actions={actions} shown={list()} />
 				<HoverCard at={signature()} />
 			</TextArea>
-			<FindBar finder={finder} room={area().width} moved={viewport.reveal} closed={refocus} />
+			<FindBar finder={finder} room={area().width} moved={viewport.reveal} closed={refocus} covers={(box: Box): void => { setFindBox(box); }} />
 			<GoToBar
 				shown={goTo.shown()}
 				query={goTo.query()}

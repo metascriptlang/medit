@@ -1,9 +1,9 @@
 import { flush } from "../../../../../neon/src/core/runtime";
-import { NeonEvent, neonEvent } from "../../../../../neon/src/render/event";
+import { DOM_DELTA_LINE, NeonEvent, neonEvent } from "../../../../../neon/src/render/event";
 import { HostNode, NeonNode, render } from "../../../../../neon/src/render/host";
-import { VoidArea } from "../../../../../neon/src/render/hostTypes";
+import { MeasureError, MeasureRect, TextSpan, VoidArea } from "../../../../../neon/src/render/hostTypes";
 import { createAreaHub } from "../../../../../neon/src/render/voidAreaHandle";
-import { FirstPointer, VoidHost, createVoidHostWith } from "../../../../../neon/src/platform/void/host";
+import { FirstPointer, VoidHost, VoidNode, createVoidHostWith } from "../../../../../neon/src/platform/void/host";
 import { addFont } from "../../../../../void/src/void2d/font";
 import { Scene2D } from "../../../../../void/src/void2d/node";
 import { create } from "../../../../../void/src/void2d/scene";
@@ -60,6 +60,31 @@ export class VoidWindow {
 			this.vh.pointerUp(at.x, at.y, 1);
 		});
 		this.layOut();
+	}
+
+	wheel(notches: float64): void {
+		flush((): void => { const _taken = this.vh.wheel(100, 100, 0, notches as float32, DOM_DELTA_LINE); });
+		this.layOut();
+	}
+
+	boxOf(text: string): MeasureRect { return this.measured(this.drawing(text)); }
+
+	boxAround(text: string): MeasureRect { return this.measured(this.vh.tree.parentOf(this.drawing(text)) as VoidNode); }
+
+	private drawing(text: string): VoidNode {
+		const tree = this.vh.tree;
+		for (const n of tree.nodes) {
+			const spans = n === null ? null : tree.spansOf(n as VoidNode);
+			if (spans !== null && (spans as TextSpan[]).some((s: TextSpan): boolean => s.text.includes(text))) { return n as VoidNode; }
+		}
+		throw new Error(`the window draws no "${text}"`);
+	}
+
+	private measured(n: VoidNode): MeasureRect {
+		const measure = this.vh.host.measureInWindow as (node: HostNode) => Result<MeasureRect, MeasureError>;
+		const box = measure(n as unknown as HostNode);
+		if (!box.ok) { throw new Error("the window has not laid this out"); }
+		return box.value;
 	}
 
 	runFromPalette(command: string): void {

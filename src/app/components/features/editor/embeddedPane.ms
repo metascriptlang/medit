@@ -79,6 +79,38 @@ when (testBuild) {
 		assert editor.doc.text() == "ab ab x\n", editor.doc.text();
 	}
 
+	const FAR_RIGHT = `${" ".repeat(40)}needle`;
+
+	function matchAndBarEnd(w: VoidWindow, note: string): [float64, float64] {
+		const bar = w.boxAround(note);
+		return [w.boxOf("needle").y, bar.y + bar.height];
+	}
+
+	test "a match stepped to with the view at the end of the file is drawn below the find bar" {
+		const w = windowOf(editorFor("a.txt", `${FAR_RIGHT}\n${"line\n".repeat(55)}${FAR_RIGHT}`));
+		w.press("F3");
+		w.type("needle");
+		w.wheel(-30);
+		w.press("Enter");
+		const [match, barEnd] = matchAndBarEnd(w, "2 of 2");
+		assert match >= barEnd, `the match is drawn at ${match}, the bar ends at ${barEnd}`;
+	}
+
+	test "a match on the first line that reaches under the find bar is drawn below it, also once the bar grows, and back at the top when it closes" {
+		const w = windowOf(editorFor("a.txt", `${FAR_RIGHT}\n${"line\n".repeat(55)}`));
+		const top = w.boxOf("needle").y;
+		w.press("F3");
+		w.type("needle");
+		const [match, barEnd] = matchAndBarEnd(w, "1 of 1");
+		assert match >= barEnd, `the match is drawn at ${match}, the bar ends at ${barEnd}`;
+		w.click(600, match + 5);
+		w.runFromPalette("replace");
+		const [moved, grownEnd] = matchAndBarEnd(w, "1 of 1");
+		assert grownEnd > barEnd && moved >= grownEnd, `the match is drawn at ${moved}, the bar ends at ${grownEnd}`;
+		w.press("Escape");
+		assert w.boxOf("needle").y == top;
+	}
+
 	test "Enter that closes the go to line bar or the rename field gives the keys back to the text" {
 		const editor = editorFor("a.txt", "a\nb\nc\n");
 		const w = windowOf(editor);
