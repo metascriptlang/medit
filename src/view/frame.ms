@@ -21,6 +21,8 @@ export function gutterWidth(lineCount: int32): int32 {
 
 export function toggleCell(lineCount: int32): int32 { return gutterWidth(lineCount) - 2; }
 
+function blankAbove(row: int32): VisualRow { return { line: 0, from: 0, to: 0, cell: row, last: false }; }
+
 // The visual rows a viewport shows, from its top line and row down to its last row.
 export function framed(
 	doc: Document,
@@ -32,9 +34,10 @@ export function framed(
 	const out: VisualRow[] = [];
 	const full = (): boolean => (out.length as int32) >= view.rows;
 	const top = doc.shownLine(folds, Math.min(view.line, doc.lineCount() - 1));
+	for (let above = view.sub; above < 0; above++) { out.push(blankAbove(above)); }
 	for (let line = top; line < doc.lineCount() && !full(); line = doc.lineAfter(folds, line)) {
 		const lineRows = rowsOf(doc, line, wrapWidth, wrapWidth > 0 ? lineInlays(line) : [], folds);
-		const first = line == top ? view.sub : 0;
+		const first = line == top ? Math.max(0, view.sub) : 0;
 		for (let k = first; k < (lineRows.length as int32) && !full(); k++) {
 			out.push(lineRows[k]);
 		}
@@ -295,6 +298,20 @@ when (testBuild) {
 		const folded = frameOf(doc, view(0, 3, 10), [{ from: 1, to: 5 }]);
 		assert folded.rows[0].line == 0 && folded.rows[1].line == 3;
 		assert frameOf(doc, view(9, 3, 10)).rows[0].line == 5;
+	}
+
+	test "rows above the first line show nothing, hold no caret, and keep their numbers as they scroll away" {
+		const doc = new Document("ab\ncd\n");
+		const f = frameOf(doc, { ...view(0, 4, 10), sub: -2 });
+		assert f.rows.length == 4 && f.rowHolding(0) == 2 && f.rows[3].line == 1 && f.widest(doc) == 2;
+		const toggles = (line: int32, offered: boolean): Toggle => Toggle.Open;
+		for (const k of [0, 1] as int32[]) {
+			assert gutterCell(doc, f, k, 0, true, toggles).text.trim() == "";
+			assert textPieces(doc, f, k, [], [])[0].text == "";
+		}
+		const everything: Selections = { ranges: [span(0, 5)], primary: 0 };
+		assert selectionStripes(doc, f, everything)[0].row == 2 && caretsOf(doc, f, single(0)).shown[0].row == 2;
+		assert originAfter({ ...f, origin: 7 }, frameOf(doc, view(0, 4, 10)).rows) == 9;
 	}
 
 	test "a scroll moves the frame's numbering with its rows, a jump starts past it" {

@@ -17,6 +17,8 @@ export struct Viewport {
 	cols: int32;
 	pending: float64;
 	pendingCols: float64;
+	coveredRows: int32;
+	coveredFrom: int32;
 }
 
 export function scrolledBy(
@@ -41,7 +43,7 @@ export function scrolledBy(
 		line = below;
 		here = rowsIn(line);
 	}
-	return { ...v, line, sub: Math.max(0, Math.min(sub, here - 1)) };
+	return { ...v, line, sub: Math.max(-v.coveredRows, Math.min(sub, here - 1)) };
 }
 
 export function nudged(
@@ -95,7 +97,12 @@ export function resized(
 	rowsIn: RowCount,
 	spanOf: LineSpan = whole,
 ): Viewport {
-	const sized: Viewport = { ...v, rows: Math.max(1, rows), cols: Math.max(1, cols) };
+	const sized: Viewport = {
+		...v,
+		rows: Math.max(1, rows),
+		cols: Math.max(1, cols),
+		coveredRows: Math.max(0, Math.min(v.coveredRows, rows - 1)),
+	};
 	return sized.scrolledBy(0, lineCount, rowsIn, spanOf);
 }
 
@@ -106,12 +113,14 @@ export function revealed(
 	lineCount: int32,
 	rowsIn: RowCount,
 	spanOf: LineSpan = whole,
+	cell: int32 = 0,
 ): Viewport {
 	const target: Viewport = { ...v, line, sub };
-	if (line < v.line || (line == v.line && sub < v.sub)) { return target; }
-	let seen = -v.sub;
-	for (let above = v.line; above < line && seen < v.rows; above = spanOf(above)[1] + 1) { seen += rowsIn(above); }
-	if (seen + sub < v.rows) { return v; }
+	const covered = cell - v.left >= v.coveredFrom ? v.coveredRows : 0;
+	let row = sub - v.sub;
+	for (let above = v.line; above < line && row < v.rows; above = spanOf(above)[1] + 1) { row += rowsIn(above); }
+	if (line < v.line || row < covered) { return target.scrolledBy(-covered, lineCount, rowsIn, spanOf); }
+	if (row < v.rows) { return v; }
 	return target.scrolledBy(1 - v.rows, lineCount, rowsIn, spanOf);
 }
 
@@ -123,7 +132,8 @@ export function centered(
 	spanOf: LineSpan = whole,
 ): Viewport {
 	const target: Viewport = { ...v, line, sub: 0, pending: 0 };
-	return target.scrolledBy(-(v.rows / 2), lineCount, rowsIn, spanOf);
+	const middled = target.scrolledBy(-(v.rows / 2), lineCount, rowsIn, spanOf);
+	return { ...middled, sub: Math.max(0, middled.sub) };
 }
 
 export function revealedCell(this v: Viewport, cell: int32): Viewport {
@@ -199,6 +209,40 @@ test "revealing a row scrolls only as far as it takes" {
 	const wrapped = at(10, 5).revealed(11, 2, 100, three);
 	assert wrapped.line == 10;
 	assert wrapped.sub == 1;
+}
+
+function underBar(v: Viewport): Viewport { return { ...v, coveredRows: 3, coveredFrom: 30 }; }
+
+test "a cell under a bar is revealed just below it, and one beside the bar stays where it is" {
+	const v = underBar(at(10, 8));
+	assert v.revealed(11, 0, 100, one, whole, 30).line == 8;
+	assert v.revealed(11, 0, 100, one, whole, 29).line == 10;
+	assert v.revealed(13, 0, 100, one, whole, 30).line == 10;
+	assert v.revealed(4, 0, 100, one, whole, 30).line == 1;
+	assert v.revealed(4, 0, 100, one, whole, 29).line == 4;
+	const slid: Viewport = { ...v, left: 20 };
+	assert slid.revealed(11, 0, 100, one, whole, 49).line == 10 && slid.revealed(11, 0, 100, one, whole, 50).line == 8;
+	const wrapped = v.revealed(10, 1, 100, three, whole, 30);
+	assert wrapped.line == 9 && wrapped.sub == 1;
+	const joined = (line: int32): [int32, int32] => line >= 3 && line <= 8 ? [3, 8] : [line, line];
+	assert v.revealed(10, 0, 100, one, joined, 30).line == 2;
+}
+
+test "the text goes down past its first line only under a bar, as far as a reveal or a scroll takes it" {
+	const v = underBar(at(0, 8));
+	assert v.revealed(0, 0, 100, one, whole, 30).sub == -3;
+	assert v.revealed(1, 0, 100, one, whole, 30).sub == -2;
+	assert v.revealed(1, 0, 100, one, whole, 29).sub == 0;
+	assert v.scrolledBy(-2, 100, one).sub == -2 && v.scrolledBy(-9, 100, one).sub == -3;
+	assert v.centered(2, 100, one).sub == 0;
+}
+
+test "the first line is back at the top once the bar is gone, and a view no taller than the bar keeps a row of text" {
+	const down: Viewport = { ...underBar(at(0, 8)), sub: -3 };
+	const gone: Viewport = { ...down, coveredRows: 0 };
+	assert down.resized(8, 80, 100, one).sub == -3 && gone.resized(8, 80, 100, one).sub == 0;
+	assert down.resized(2, 80, 100, one).sub == -1;
+	assert down.resized(2, 80, 100, one).revealed(0, 0, 100, one, whole, 30).sub == -1;
 }
 
 test "a cell is revealed by sliding the left edge" {

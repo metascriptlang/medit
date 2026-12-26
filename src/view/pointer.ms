@@ -90,6 +90,21 @@ export function fitIn(width: float64, height: float64, cellWidth: float64, rowHe
 	};
 }
 
+export struct Cover {
+	rows: int32;
+	column: int32;
+}
+
+// The rows a box over the area's top right covers, if only in part, and the column it covers them from.
+export function coverIn(left: float64, bottom: float64, cellWidth: float64, rowHeight: float64, ratio: float64): Cover {
+	const cellPx = Math.round(cellWidth * ratio);
+	const rowPx = Math.round(rowHeight * ratio);
+	return {
+		rows: Math.ceil(Math.round(bottom * ratio) / rowPx) as int32,
+		column: Math.floor(Math.round(left * ratio) / cellPx) as int32,
+	};
+}
+
 when (testBuild) {
 	import { Fold } from "../model/navigation/foldQueries";
 	import { Inlay } from "../model/assist/inlays";
@@ -109,6 +124,15 @@ when (testBuild) {
 		assert offsetAt(doc, f, 6 * 10 + 500, 5, 10, 20) == 3;
 		assert offsetAt(doc, f, 0, 300, 10, 20) == doc.length();
 		assert offsetAt(doc, frameOf(doc, 0), 0, 0, 10, 20) == doc.length();
+	}
+
+	test "a press above the first line lands on the start of the text and folds nothing" {
+		const doc = new Document("f {\n  x\n}\n");
+		const view: Viewport = { line: 0, sub: -2, left: 0, rows: 5, cols: 20, pending: 0 };
+		const f: Frame = { ...frameOf(doc, 5), view, rows: framed(doc, view, 0, (line: int32): Inlay[] => []) };
+		assert offsetAt(doc, f, 6 * 10 + 30, 25, 10, 20) == 0 && offsetAt(doc, f, 6 * 10 + 30, 45, 10, 20) == 3;
+		assert offsetUnder(doc, f, 6 * 10 + 5, 25, 10, 20) == -1;
+		assert foldPressAt(doc, f, 4 * 10 + 5, 25, 10, 20).hit == FoldHit.None;
 	}
 
 	test "the character under the pointer is none over the gutter, past the end of a line or below the text" {
@@ -146,5 +170,13 @@ when (testBuild) {
 		const fit = fitIn(805, 395, 8.4, 19.5, 1.25);
 		assert fit.columns == 91 && fit.rows == 20;
 		assert fitIn(100, 5, 8, 20, 1).rows == 1;
+	}
+
+	test "a box covers every row and cell it reaches into" {
+		const inside = coverIn(305, 45, 10, 20, 1);
+		assert inside.rows == 3 && inside.column == 30;
+		const exact = coverIn(240, 40, 8, 20, 1.25);
+		assert exact.rows == 2 && exact.column == 30;
+		assert coverIn(0, 0, 10, 20, 1).rows == 0;
 	}
 }
