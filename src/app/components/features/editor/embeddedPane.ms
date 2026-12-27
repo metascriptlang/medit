@@ -114,6 +114,22 @@ when (testBuild) {
 		assert w.boxOf("needle").y == top;
 	}
 
+	test "a match left of the view is stepped to whole, from the find bar and from the text" {
+		const w = windowOf(editorFor("a.txt", `${"\n".repeat(10)}ab needle cd${" ".repeat(200)}needle`));
+		const row = w.boxOf("needle cd");
+		w.press("F3");
+		w.type("needle");
+		w.press("Enter");
+		assert !w.draws("needle cd");
+		w.press("Enter");
+		assert w.draws("needle cd"), "from the find bar";
+		w.click(200, row.y + 5);
+		w.press("F3");
+		assert !w.draws("needle cd");
+		w.press("F3");
+		assert w.draws("needle cd"), "from the text";
+	}
+
 	test "a press on the status line or the margin leaves the keys with the text, and the views around the pane hear it" {
 		const editor = editorFor("a.txt", "");
 		let heard = 0;

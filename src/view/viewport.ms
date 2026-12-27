@@ -142,6 +142,11 @@ export function revealedCell(this v: Viewport, cell: int32): Viewport {
 	return v;
 }
 
+export function revealedCells(this v: Viewport, tail: int32, head: int32): Viewport {
+	const fits = Math.abs(head - tail) < v.cols;
+	return (fits ? v.revealedCell(tail) : v).revealedCell(head);
+}
+
 function at(line: int32, rows: int32): Viewport {
 	return { line, sub: 0, left: 0, rows, cols: 80, pending: 0, pendingCols: 0 };
 }
@@ -253,6 +258,15 @@ test "a cell is revealed by sliding the left edge" {
 	assert v.slid(-1, 100).left == 0;
 	assert v.slid(2, 100).left == 12;
 	assert v.slid(50, 30).left == 21;
+}
+
+test "a run of cells is revealed whole when it fits, else by its head" {
+	const v: Viewport = { ...at(0, 5), cols: 10, left: 50 };
+	assert v.revealedCells(3, 8).left == 3 && v.revealedCells(8, 3).left == 3;
+	assert v.revealedCells(70, 75).left == 66 && v.revealedCells(75, 70).left == 66;
+	assert v.revealedCells(48, 55).left == 48 && v.revealedCells(51, 59).left == 50;
+	assert v.revealedCells(3, 12).left == 3 && v.revealedCells(3, 13).left == 13;
+	assert v.revealedCells(40, 55).left == 50;
 }
 
 test "a drag scrolls only past a one-row margin, faster the farther it goes, at most three rows" {
