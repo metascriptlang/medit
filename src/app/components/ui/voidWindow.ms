@@ -2,6 +2,7 @@ import { flush } from "../../../../../neon/src/core/runtime";
 import { DOM_DELTA_LINE, NeonEvent, neonEvent } from "../../../../../neon/src/render/event";
 import { HostNode, NeonNode, render } from "../../../../../neon/src/render/host";
 import { MeasureError, MeasureRect, TextSpan, VoidArea } from "../../../../../neon/src/render/hostTypes";
+import { Style } from "../../../../../neon/src/render/style";
 import { createAreaHub } from "../../../../../neon/src/render/voidAreaHandle";
 import { FirstPointer, VoidHost, VoidNode, createVoidHostWith } from "../../../../../neon/src/platform/void/host";
 import { addFont } from "../../../../../void/src/void2d/font";
@@ -29,6 +30,10 @@ export class VoidWindow {
 			}),
 			release: (): void => {},
 		});
+		const setStyle = vh.host.setStyle;
+		vh.host.setStyle = (node: HostNode, style: Style): void => {
+			setStyle(node, (node as VoidNode).tag == "void" ? { ...style, flexGrow: 1 } : style);
+		};
 		this.vh = vh;
 		render(view, vh.host, vh.root);
 		this.layOut();
@@ -71,13 +76,21 @@ export class VoidWindow {
 
 	boxAround(text: string): MeasureRect { return this.measured(this.vh.tree.parentOf(this.drawing(text)) as VoidNode); }
 
+	draws(text: string): boolean { return this.nodeOf(text) !== null; }
+
 	private drawing(text: string): VoidNode {
+		const n = this.nodeOf(text);
+		if (n === null) { throw new Error(`the window draws no "${text}"`); }
+		return n as VoidNode;
+	}
+
+	private nodeOf(text: string): VoidNode | null {
 		const tree = this.vh.tree;
 		for (const n of tree.nodes) {
 			const spans = n === null ? null : tree.spansOf(n as VoidNode);
 			if (spans !== null && (spans as TextSpan[]).some((s: TextSpan): boolean => s.text.includes(text))) { return n as VoidNode; }
 		}
-		throw new Error(`the window draws no "${text}"`);
+		return null;
 	}
 
 	private measured(n: VoidNode): MeasureRect {
