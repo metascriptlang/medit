@@ -167,6 +167,21 @@ when (testBuild) {
 		assert w.boxOf("1 of 1").y == note.y;
 	}
 
+	test "a press on the go to line bar's edge leaves the keys with its field, and Enter shows the place it covered" {
+		const editor = editorFor("a.txt", `${" ".repeat(60)}needle\n${"line\n".repeat(55)}`);
+		const w = windowOf(editor);
+		const at = (): int32 => editor.selections.primaryRange().head;
+		const y = w.boxOf("needle").y + 3;
+		w.runFromPalette("go to line");
+		w.type("1:6");
+		w.click(600, y);
+		w.type("3");
+		w.press("Enter");
+		assert at() == 62, `${at()}`;
+		w.click(600, y);
+		assert at() == 66, `${at()}`;
+	}
+
 	test "Enter that closes the go to line bar or the rename field gives the keys back to the text" {
 		const editor = editorFor("a.txt", "a\nb\nc\n");
 		const w = windowOf(editor);

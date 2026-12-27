@@ -14,6 +14,7 @@ import { ViewportState } from "../editor/viewportState";
 import { Show } from "../../../../../../neon/src/macros/ui/flow";
 import { TextInputHandle, View } from "../../../../../../neon/src/components/primitives";
 import { useLook } from "../../../theme";
+import { Backdrop } from "../../ui/backdrop";
 import { Field } from "../../ui/field";
 
 // Going to a line: the editor centres each target typed, the status line says where it goes, and a
@@ -106,6 +107,7 @@ export function GoToBar(props: {
 				padding: 6,
 				backgroundColor: look.panel,
 			}}>
+			<Backdrop />
 			<Field
 				value={props.query()}
 				placeholder="line:character"
