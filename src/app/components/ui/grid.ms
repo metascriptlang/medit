@@ -1,6 +1,8 @@
 import { NeonNode } from "../../../../../neon/src/render/node";
 import { NeonEvent } from "../../../../../neon/src/render/event";
 import { Accessor, createSignal } from "../../../../../neon/src/core/signal";
+import { createEffect } from "../../../../../neon/src/core/effect";
+import { Cleanup } from "../../../../../neon/src/core/types";
 import { runWithOwner } from "../../../../../neon/src/core/owner";
 import { getOwner } from "../../../../../neon/src/core/runtime";
 import { onCleanup } from "../../../../../neon/src/core/cleanup";
@@ -40,7 +42,7 @@ function measuredGrid(handle: ViewHandle, look: Look): Grid {
 	};
 }
 
-// Gives its children the cells of the look's font, measured once it is laid out and again when a font still on its way arrives.
+// Gives its children the cells of the look's font, measured once it is laid out and again when a font still on its way arrives or the pixel ratio changes.
 export function CellGrid(props: {
 	onLayout?: ((e: NeonEvent) => void) | null;
 	children: NeonNode;
@@ -62,6 +64,13 @@ export function CellGrid(props: {
 	for (let scope = useContext(fontFaceScope); scope !== null; scope = scope.parent) {
 		for (const face of pendingFaces(scope)) { const _measured = measureOnceIn(face); }
 	}
+	createEffect<float64>(
+		(prev: float64 | null): float64 => PixelRatio.get(),
+		(ratio: float64, prev: float64 | null): Cleanup | null => {
+			if (prev !== null) { measure(); }
+			return null;
+		},
+	);
 	onCleanup((): void => { area = null; });
 	return <GridContext value={{ grid }}>
 		<View
@@ -85,6 +94,8 @@ when (testBuild) {
 	import { flush } from "../../../../../neon/src/core/runtime";
 	import { HostNode, mockHost, mockNode, mockToString, render } from "../../../../../neon/src/render/host";
 	import { Text } from "../../../../../neon/src/components/primitives";
+	import { publishScale } from "../../../../../neon/src/api/dimensions";
+	import { VoidWindow } from "./voidWindow";
 
 	function CellReader(): NeonNode {
 		const grid = useGrid();
@@ -100,6 +111,24 @@ when (testBuild) {
 		setGrid({ cellWidth: 9, rowHeight: 20 });
 		flush();
 		assert mockToString(root).includes("9x20");
+	}
+
+	test "a pane whose pixel ratio changes has the cells of one opened at the new ratio" {
+		const grids: Accessor<Grid>[] = [];
+		const Opened = (): NeonNode => {
+			grids.push(useGrid());
+			return <Text>text</Text>;
+		};
+		const open = (): VoidWindow => new VoidWindow(<CellGrid><Opened /></CellGrid>);
+		const first = open();
+		const before = grids[0]();
+		publishScale(2, 1);
+		first.layOut();
+		const _second = open();
+		const [kept, fresh] = [grids[0](), grids[1]()];
+		publishScale(1, 1);
+		assert fresh.cellWidth != before.cellWidth;
+		assert kept.cellWidth == fresh.cellWidth && kept.rowHeight == fresh.rowHeight, `${kept.cellWidth}x${kept.rowHeight}, ${fresh.cellWidth}x${fresh.rowHeight} in a pane opened at the ratio`;
 	}
 
 	test "the columns that fit a width are whole cells, none before the grid is measured" {
