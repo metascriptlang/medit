@@ -9,6 +9,7 @@ import { MenuMove } from "../../../model/lists/menu";
 import { ListKey, listKeyOf, moveOf } from "../../../input/listKeys";
 import { keyPress, useKeys } from "../../keys";
 import { GAP, useLook } from "../../theme";
+import { Backdrop, keepFocus } from "./backdrop";
 import { Field } from "./field";
 import { focusWhenShown } from "./focus";
 import { Box } from "./overlay";
@@ -75,6 +76,7 @@ export function Picker(props: {
 				padding: look.padding,
 				backgroundColor: look.panel,
 			}}>
+			<Backdrop />
 			<Field
 				value={query()}
 				placeholder={props.placeholder}
@@ -85,7 +87,7 @@ export function Picker(props: {
 				}}
 				onKeyDown={key}
 			/>
-			<View style={{ marginTop: GAP }}>
+			<View style={{ marginTop: GAP }} onPointerDown={keepFocus}>
 				<ListWindow count={props.count()} capacity={capacity()} selected={props.selected()} columns={columns()} row={props.row} />
 			</View>
 		</View>
@@ -144,7 +146,7 @@ when (testBuild) {
 		setSelected(4);
 		flush();
 		assert textsIn(root).join("|") == "file 2  |file 3  |file 4  ";
-		const field = root.children[0].children[0];
+		const field = root.children[0].children[1];
 		for (const k of ["ArrowDown", "ArrowUp", "PageUp", "PageDown", "Enter", "Escape", "x"]) {
 			fireEventWith(field, "onKeyDown", keyDown(k));
 		}
@@ -158,7 +160,7 @@ when (testBuild) {
 		flush();
 		setShown(true);
 		flush();
-		assert focused == 2 && texts.length == 1 && valueOf(root.children[0].children[0]) == "";
+		assert focused == 2 && texts.length == 1 && valueOf(root.children[0].children[1]) == "";
 	}
 
 	test "on a Mac control+n and control+p step through a picker's rows as the arrows do" {
@@ -177,7 +179,7 @@ when (testBuild) {
 		/></KeysContext>);
 		for (const k of ["n", "p", "x"]) {
 			const held: NeonEvent = { ...keyDown(k), ctrlKey: true };
-			fireEventWith(root.children[0].children[0], "onKeyDown", held);
+			fireEventWith(root.children[0].children[1], "onKeyDown", held);
 		}
 		assert moves.length == 2 && moves[0] == MenuMove.Next && moves[1] == MenuMove.Previous;
 	}

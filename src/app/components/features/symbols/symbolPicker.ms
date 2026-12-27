@@ -152,7 +152,7 @@ when (testBuild) {
 		flush();
 		const texts = textsIn(root).map((t: string): string => t.trimEnd());
 		assert texts.join("|") == "Shade function  shade.ms:3|Shape struct  file:///lib/shape.h:2";
-		const field = root.children[0].children[0] as MockNode;
+		const field = root.children[0].children[1] as MockNode;
 		const enter: NeonEvent = { ...neonEvent("keydown"), key: "Enter" };
 		fireEventWith(field, "onKeyDown", enter);
 		assert picked.join("|") == "Shade file:///p/shade.ms" && closed[0] == 1;

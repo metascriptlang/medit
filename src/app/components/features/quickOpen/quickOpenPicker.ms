@@ -152,7 +152,7 @@ when (testBuild) {
 			/>
 		</PlatformContext>);
 		assert textsIn(root).map((t: string): string => t.trimEnd()).join("|") == "b.ms src|c.ms";
-		const field = root.children[0].children[0] as MockNode;
+		const field = root.children[0].children[1] as MockNode;
 		fireEventWith(field, "onChangeText", { ...neonEvent("change"), value: "a.ms:3" });
 		flush();
 		assert textsIn(root)[0].startsWith("a.ms src");

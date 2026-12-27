@@ -182,6 +182,21 @@ when (testBuild) {
 		assert at() == 66, `${at()}`;
 	}
 
+	test "a press on a row of the palette or on its edge leaves the keys with its field" {
+		const editor = editorFor("a.txt", "a\nb\n");
+		const w = windowOf(editor);
+		w.press("F1");
+		w.type("select");
+		const row = w.boxOf("select");
+		w.click(row.x + 5, row.y + 5);
+		w.type(" al");
+		w.click(row.x - 3, row.y + 5);
+		w.type("l");
+		w.press("Enter");
+		w.type("x");
+		assert editor.doc.text() == "x", editor.doc.text();
+	}
+
 	test "Enter that closes the go to line bar or the rename field gives the keys back to the text" {
 		const editor = editorFor("a.txt", "a\nb\nc\n");
 		const w = windowOf(editor);
