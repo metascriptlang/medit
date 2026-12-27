@@ -234,6 +234,7 @@ when (testBuild) {
 	import { MemoryDisk } from "../model/workspace/testing";
 	import { VEvent } from "../../../neon/src/render/node";
 	import { KeyPlatform } from "../input/keymap";
+	import { DEFAULT_LOOK } from "./theme";
 	import { textsIn } from "./components/ui/testing";
 	import { VoidWindow } from "./components/ui/voidWindow";
 	import { KeysContext } from "./keys";
@@ -414,6 +415,63 @@ when (testBuild) {
 		window.type("x");
 		window.runFromPalette("save");
 		assert fake.stored.join("|") == "a.ms=xone\n", fake.stored.join("|");
+	}
+
+	test "a press on the search panel's note, its edge, a toggle or below its hits leaves the keys with its field, and the toggle turns" {
+		const { window, asked } = new AppWindow();
+		window.runFromPalette("project search");
+		window.type("w");
+		const note = window.boxOf("Enter searches");
+		const y = note.y + 5;
+		const cell = DEFAULT_LOOK.fontSize * 0.6;
+		window.click(note.x + 14 * cell, y);
+		window.type("o");
+		window.click(note.x - 3, y);
+		window.type("r");
+		window.press("Enter");
+		assert asked.join("|") == "wor", asked.join("|");
+		window.click(note.x + cell, y);
+		window.type("k");
+		window.click(note.x + 5 * cell, y);
+		window.type("s");
+		window.click(note.x + cell, window.boxOf("  1: ").y + 60);
+		window.type("!");
+		window.press("Enter");
+		assert asked.join("|") == "wor|wor|work|works!", asked.join("|");
+	}
+
+	test "a press beside the search panel's field leaves the keys with the text that has them, and one on a hit opens it and gives them to its text" {
+		const { window, fake } = new AppWindow();
+		window.runFromPalette("project search");
+		window.type("w");
+		window.press("Enter");
+		const text = window.boxOf("one");
+		window.click(text.x + 1, text.y + 5);
+		const note = window.boxOf("1 match in 1 file");
+		window.click(note.x + 100, note.y + 5);
+		window.type("x");
+		window.runFromPalette("save");
+		const hit = window.boxOf("  1: ");
+		window.click(hit.x + 3, hit.y + 5);
+		window.type("y");
+		window.runFromPalette("save");
+		assert fake.stored.join("|") == "a.ms=xone\n|b.ms=tywo\n", fake.stored.join("|");
+	}
+
+	test "a press on the problems panel's note or edge gives it the keys the text had" {
+		const { window, fake } = new AppWindow();
+		for (const [beside, along] of [[3, 1], [-3, 300]] as Array<[int32, int32]>) {
+			window.runFromPalette("project diagnostics");
+			const text = window.boxOf("one");
+			window.click(text.x + along, text.y + 5);
+			const note = window.boxOf("no problems");
+			window.click(note.x + beside, note.y + 5);
+			window.type("x");
+			window.press("Escape");
+			window.type("y");
+		}
+		window.runFromPalette("save");
+		assert fake.stored.join("|") == "a.ms=yoney\n", fake.stored.join("|");
 	}
 
 	class FakeOwnWindow {

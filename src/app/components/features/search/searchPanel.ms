@@ -9,6 +9,7 @@ import { ListKey, listKeyOf, moveOf } from "../../../../input/listKeys";
 import { MenuMove } from "../../../../model/lists/menu";
 import { keyPress, searchKey, useKeys, withAlt } from "../../../keys";
 import { FOREGROUND, GAP, MATCH, MUTED, useLook } from "../../../theme";
+import { Backdrop, keepFocus } from "../../ui/backdrop";
 import { Field } from "../../ui/field";
 import { focusWhenShown } from "../../ui/focus";
 import { GroupList } from "../../ui/groupList";
@@ -115,6 +116,7 @@ export function SearchPanel(props: {
 	});
 
 	return <Panel shown={props.open()}>
+		<Backdrop />
 		<Field
 			value={query()}
 			placeholder="Search the project"
@@ -122,10 +124,10 @@ export function SearchPanel(props: {
 			onChangeText={(text: string): void => { setQuery(text); }}
 			onKeyDown={key}
 		/>
-		<View style={{ marginTop: GAP }}>
+		<View style={{ marginTop: GAP }} onPointerDown={keepFocus}>
 			<LineRow row={note()} />
+			{hits}
 		</View>
-		{hits}
 	</Panel>;
 }
 
@@ -187,9 +189,9 @@ when (testBuild) {
 		}, (key: string, hit: Hit): void => { opened.push(key); });
 		const root = mounted(<SearchPanel open={open()} service={service} shown={(k: string): string => k} onClose={(): void => { closed += 1; }} />);
 		const panel = root.children[0];
-		const field = panel.children[0];
+		const field = panel.children[1];
 		const layout: NeonEvent = { ...neonEvent("layout"), width: 300 };
-		fireEventWith(panel.children[2], "onLayout", layout);
+		fireEventWith(panel.children[2].children[1], "onLayout", layout);
 		assert textsIn(root)[0].startsWith("Aa Word   Enter searches the project");
 		const typed: NeonEvent = { ...neonEvent("change"), value: "cat" };
 		fireEventWith(field, "onChangeText", typed);
