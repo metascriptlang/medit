@@ -130,6 +130,15 @@ when (testBuild) {
 		assert w.draws("needle cd"), "from the text";
 	}
 
+	test "a next occurrence left of the view is selected in sight whole" {
+		const w = windowOf(editorFor("a.txt", `${" ".repeat(200)}needle\nab needle cd\n`));
+		w.press("End");
+		w.runFromPalette("select next occurrence");
+		assert !w.draws("needle cd");
+		w.runFromPalette("select next occurrence");
+		assert w.draws("needle cd");
+	}
+
 	test "a press on the status line or the margin leaves the keys with the text, and the views around the pane hear it" {
 		const editor = editorFor("a.txt", "");
 		let heard = 0;

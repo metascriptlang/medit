@@ -255,7 +255,7 @@ export function EditorPane(props: EditorPaneProps): NeonNode {
 				<ListPopup doc={doc} references={references} actions={actions} shown={list()} />
 				<HoverCard at={signature()} />
 			</TextArea>
-			<FindBar finder={finder} room={area().width} moved={viewport.revealSelection} closed={refocus} covers={(box: Box): void => { setFindBox(box); }} />
+			<FindBar finder={finder} room={area().width} moved={viewport.reveal} closed={refocus} covers={(box: Box): void => { setFindBox(box); }} />
 			<GoToBar
 				shown={goTo.shown()}
 				query={goTo.query()}

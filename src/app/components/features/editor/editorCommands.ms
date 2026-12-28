@@ -114,10 +114,7 @@ export function createEditorCommands(parts: CommandParts): EditorCommands {
 			return refusal;
 		},
 		findBar: parts.finder.open,
-		findAgain: (backwards: boolean): void => {
-			parts.finder.again(backwards);
-			viewport.revealSelection();
-		},
+		findAgain: parts.finder.again,
 		hover: (): void => { hover.ask(editor.selections.primaryRange().head); },
 		goTo: (seek: Seek): void => {
 			completer.hide();

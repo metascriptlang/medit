@@ -39,7 +39,6 @@ export interface ViewportState {
 	pan: (rows: float64, cols: float64) => boolean;
 	center: (line: int32) => void;
 	reveal: () => void;
-	revealSelection: () => void;
 	revealDragged: () => void;
 }
 
@@ -203,10 +202,6 @@ export function createViewport(editor: Editor, folds: Folds, hints: InlayHints, 
 		center,
 		reveal: (): void => {
 			const _opened = folds.reveal(editor);
-			set(revealing(now()));
-		},
-		revealSelection: (): void => {
-			const _opened = folds.reveal(editor);
 			set(revealing(now(), true));
 		},
 		revealDragged: (): void => {
@@ -275,7 +270,7 @@ when (testBuild) {
 		assert v.view().line == 71 && v.frame().rows[9].line == 80;
 	}
 
-	test "a selection is revealed whole on its line, and by its caret when it spans lines, is extended or dragged, or lines wrap" {
+	test "a selection is revealed whole on its line, and by its caret when it spans lines, is dragged, or lines wrap" {
 		const editor = new Editor(new Document(`${"x".repeat(200)}\nab`));
 		const v = viewportOf(editor);
 		v.resize({ columns: 40, rows: 10 });
@@ -286,12 +281,12 @@ when (testBuild) {
 			reveal();
 			return v.now().left;
 		};
-		assert leftAfter(10, 20, v.revealSelection) == 10;
-		assert leftAfter(10, 20, v.reveal) == 20 && leftAfter(10, 20, v.revealDragged) == 20;
-		assert leftAfter(5, 202, v.revealSelection) == 1;
+		assert leftAfter(10, 20, v.reveal) == 10;
+		assert leftAfter(10, 20, v.revealDragged) == 20;
+		assert leftAfter(5, 202, v.reveal) == 1;
 		v.toggleWrap();
 		wrapped = true;
-		assert leftAfter(100, 110, v.revealSelection) == 0;
+		assert leftAfter(100, 110, v.reveal) == 0;
 	}
 
 	test "a bar over the text brings the caret clear of it as it opens and grows, not back to a view scrolled away, and leaves no blank row when it closes" {

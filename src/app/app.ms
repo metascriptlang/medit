@@ -277,6 +277,7 @@ when (testBuild) {
 
 	class AppWindow {
 		readonly asked: string[] = [];
+		private readonly sent: string[] = [];
 		readonly fake: MemoryDisk = new MemoryDisk();
 		readonly window: VoidWindow;
 		private inbox: string = "";
@@ -291,7 +292,10 @@ when (testBuild) {
 				return { files: [{ key: "b.ms", hits: [{ line: 0, from: 1, to: 2, text: "two", textFrom: 0 }] }], matches: 1, limitReached: false };
 			};
 			const link: Link = {
-				send: (bytes: string): boolean => true,
+				send: (bytes: string): boolean => {
+					this.sent.push(bytes);
+					return true;
+				},
 				take: (): string => {
 					const bytes = this.inbox;
 					this.inbox = "";
@@ -312,6 +316,15 @@ when (testBuild) {
 			};
 			const app: NeonNode = (host: Host, parent: HostNode, before: HostNode | null): void => { App(platform, "a.ms")(host, parent, before); };
 			this.window = new VoidWindow(<KeysContext value={KeyPlatform.Other}>{app}</KeysContext>);
+		}
+
+		serverAnswers(method: string, result: string): void {
+			const asked = this.sent.filter((m: string): boolean => m.includes(`"method":"${method}"`));
+			if (asked.length == 0) { throw new Error(`the server was not asked ${method}`); }
+			const last = asked[asked.length - 1];
+			const id = parseInt(last.slice(last.indexOf("\"id\":") + 5));
+			this.serverSays(`{"jsonrpc":"2.0","id":${id},"result":${result}}`);
+			this.window.layOut();
 		}
 
 		serverSays(message: string): void {
@@ -354,6 +367,21 @@ when (testBuild) {
 
 	const EDIT_OF_B = "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"workspace/applyEdit\",\"params\":{\"edit\":{\"changes\":{\"file:///p/b.ms\":["
 		+ "{\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":0,\"character\":0}},\"newText\":\"2\"}]}}}}";
+
+	test "a definition left of the view is gone to in sight whole" {
+		const app = new AppWindow();
+		const { window, fake } = app;
+		fake.put("d.ms", `ab target cd\n${" ".repeat(200)}needle\n`, "1");
+		app.serverAnswers("initialize", "{\"capabilities\":{\"definitionProvider\":true}}");
+		window.runFromPalette("quick open");
+		window.type("d.ms:2");
+		window.press("Enter");
+		window.press("End");
+		assert !window.draws("target");
+		window.runFromPalette("go to definition");
+		app.serverAnswers("textDocument/definition", "{\"uri\":\"file:///p/d.ms\",\"range\":{\"start\":{\"line\":0,\"character\":3},\"end\":{\"line\":0,\"character\":9}}}");
+		assert window.draws("target");
+	}
 
 	test "a server's edit of a file that is not open adds its tab behind and leaves quick open the keys" {
 		const app = new AppWindow();
