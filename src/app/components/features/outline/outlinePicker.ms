@@ -90,7 +90,7 @@ export function OutlinePopup(props: {
 				fromVersion = doc.version();
 			}
 			if (head == doc.offsetSince(fromVersion, fromHead, Bias.Right)) { (back as () => void)(); }
-			else { viewport.center(doc.lineOf(head)); }
+			else { viewport.centerCaret(); }
 			return null;
 		},
 	);

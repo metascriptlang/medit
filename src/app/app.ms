@@ -368,6 +368,20 @@ when (testBuild) {
 	const EDIT_OF_B = "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"workspace/applyEdit\",\"params\":{\"edit\":{\"changes\":{\"file:///p/b.ms\":["
 		+ "{\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":0,\"character\":0}},\"newText\":\"2\"}]}}}}";
 
+	test "a file opened at a far column shows that column, in a new tab and in one scrolled away from it" {
+		const { window, fake } = new AppWindow();
+		fake.put("d.ms", `ab start cd${" ".repeat(200)}needle\n`, "1");
+		const open = (place: string): void => {
+			window.runFromPalette("quick open");
+			window.type(place);
+			window.press("Enter");
+		};
+		open("d.ms:1:218");
+		assert window.draws("needle"), "in a new tab";
+		open("d.ms:1:4");
+		assert window.draws("start"), "scrolled away";
+	}
+
 	test "a definition left of the view is gone to in sight whole" {
 		const app = new AppWindow();
 		const { window, fake } = app;

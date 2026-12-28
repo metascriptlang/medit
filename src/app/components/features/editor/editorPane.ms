@@ -228,7 +228,7 @@ export function EditorPane(props: EditorPaneProps): NeonNode {
 			if (at < 0) { return null; }
 			if (props.onRevealed !== null) { (props.onRevealed as () => void)(); }
 			history.jumped();
-			viewport.center(doc.lineOf(at));
+			viewport.centerCaret();
 			return null;
 		},
 	);
@@ -272,7 +272,7 @@ export function EditorPane(props: EditorPaneProps): NeonNode {
 				surface={surface}
 				confirmed={(): void => {
 					const _opened = folds.reveal(editor);
-					viewport.center(doc.lineOf(editor.selections.primaryRange().head));
+					viewport.centerCaret();
 					refocus();
 				}}
 				closed={refocus}

@@ -38,6 +38,7 @@ export interface ViewportState {
 	slide: (notches: float64) => boolean;
 	pan: (rows: float64, cols: float64) => boolean;
 	center: (line: int32) => void;
+	centerCaret: () => void;
 	reveal: () => void;
 	revealDragged: () => void;
 }
@@ -58,7 +59,7 @@ export function createViewport(editor: Editor, folds: Folds, hints: InlayHints, 
 	const size = createHeld<Fit>({ columns: 0, rows: 0 }, (a: Fit, b: Fit): boolean => a.columns == b.columns && a.rows == b.rows);
 	const cover = createHeld<Cover>({ rows: 0, column: 0 }, (a: Cover, b: Cover): boolean => a.rows == b.rows && a.column == b.column);
 	const wrap = createHeld<boolean>(false);
-	let centerOnSize = -1;
+	let centerOnSize = false;
 	const shown = (): Fold[] => folds.shown(doc);
 	const cols = (): int32 => Math.max(1, size.now().columns - gutterWidth(doc.lineCount()));
 	const wrapWidth = (): int32 => wrap.now() ? cols() : 0;
@@ -123,10 +124,6 @@ export function createViewport(editor: Editor, folds: Folds, hints: InlayHints, 
 		},
 	);
 	const center = (line: int32): void => {
-		if (size.now().rows <= 1) {
-			centerOnSize = line;
-			return;
-		}
 		set(now().centered(line, doc.lineCount(), rowsIn, spanOf));
 	};
 	const revealing = (v: Viewport, whole: boolean = false): Viewport => {
@@ -139,6 +136,12 @@ export function createViewport(editor: Editor, folds: Folds, hints: InlayHints, 
 		const tail = whole && doc.shownLine(shown(), doc.lineOf(anchor)) == line ? anchor : head;
 		const across = wrap.now() ? v : v.revealedCells(cellOf(tail), cell);
 		return across.revealed(line, k, doc.lineCount(), rowsIn, spanOf, cell);
+	};
+	const centerCaret = (): void => {
+		centerOnSize = size.now().rows <= 1;
+		if (centerOnSize) { return; }
+		center(doc.lineOf(editor.selections.primaryRange().head));
+		set(revealing(now(), true));
 	};
 	return {
 		view,
@@ -160,11 +163,7 @@ export function createViewport(editor: Editor, folds: Folds, hints: InlayHints, 
 		sized: (): boolean => size.now().rows > 0,
 		resize: (fit: Fit): void => {
 			size.set(fit);
-			if (centerOnSize >= 0 && fit.rows > 1) {
-				const line = centerOnSize;
-				centerOnSize = -1;
-				center(line);
-			}
+			if (centerOnSize) { centerCaret(); }
 		},
 		cover: (next: Cover): void => {
 			const was = now();
@@ -200,6 +199,7 @@ export function createViewport(editor: Editor, folds: Folds, hints: InlayHints, 
 			return next.line != was.line || next.sub != was.sub || next.left != was.left;
 		},
 		center,
+		centerCaret,
 		reveal: (): void => {
 			const _opened = folds.reveal(editor);
 			set(revealing(now(), true));
@@ -258,10 +258,11 @@ when (testBuild) {
 		assert !v.pan(0, 3) && v.now().left == 0;
 	}
 
-	test "a center asked before the size is known lands once it is" {
+	test "a center on the caret asked before the size is known lands once it is" {
 		const editor = new Editor(new Document(lines(100)));
 		const v = viewportOf(editor);
-		v.center(50);
+		editor.select(single(editor.doc.lineStart(50)));
+		v.centerCaret();
 		v.resize({ columns: 40, rows: 10 });
 		assert v.now().line == 45;
 		editor.select(single(editor.doc.lineStart(80)));

@@ -69,7 +69,7 @@ export function createGoTo(editor: Editor, folds: Folds, ticks: EditorTicks, vie
 				const at = doc.targetOffset(t as LineTarget);
 				editor.select(single(at));
 				const _opened = folds.reveal(editor);
-				viewport.center(doc.lineOf(at));
+				viewport.centerCaret();
 			}
 			viewport.reveal();
 		},
