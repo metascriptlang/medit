@@ -2,6 +2,7 @@ import { Document } from "../core/document";
 import { isTrail } from "../../text/clusters";
 
 const NO_NUMBER: int32 = -1;
+const LARGEST: int32 = 100_000_000;
 const DIGIT_0: int32 = "0".code;
 const DIGIT_9: int32 = "9".code;
 const DELIMITER = ":";
@@ -19,7 +20,7 @@ function numberOf(text: string): int32 {
 	for (let k = 0; k < digits.byteLength; k++) {
 		const b = digits.byteAt(k);
 		if (b < DIGIT_0 || b > DIGIT_9) { return NO_NUMBER; }
-		n = n * 10 + (b - DIGIT_0);
+		n = Math.min(LARGEST, n * 10 + (b - DIGIT_0));
 	}
 	return n;
 }
@@ -82,6 +83,9 @@ test "a line or character past the end stops at the end, and line zero is the fi
 	assert offsetFor("ab\ncd", "9") == 3;
 	assert offsetFor("ab\ncd", "1:9") == 2;
 	assert offsetFor("ab\ncd", "0") == 0;
+	const long = "9".repeat(30);
+	assert offsetFor("ab\ncd", long) == 3 && offsetFor("ab\ncd", `1:${long}`) == 2;
+	assert offsetFor("ab\ncd", `+${long}`) == 3 && offsetFor("ab\ncd", `-${long}`, 2) == 0;
 }
 
 test "a sign or f and b move from the current line" {
